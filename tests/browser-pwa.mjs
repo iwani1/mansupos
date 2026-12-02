@@ -141,14 +141,7 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: 'Point of sale', exact: true }).waitFor();
   assertOnlyPublicNotice(await cacheEntries());
-  // A browser tab has its own reload button; the installed window does not.
-  if (await page.getByRole('button', { name: 'Refresh app' }).count()) throw new Error('Refresh app should only show in the installed window.');
-  // Headless Chromium cannot emulate display-mode, so report it from the page.
-  await page.addInitScript(() => {
-    const real = window.matchMedia.bind(window);
-    window.matchMedia = query => /display-mode:\s*standalone/.test(query)
-      ? { ...real(query), matches: true, media: query, addEventListener() {}, removeEventListener() {} } : real(query);
-  });
+  // The installed window has no browser reload button, so the header offers one.
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: 'Point of sale', exact: true }).waitFor();
   await page.evaluate(() => { window.__beforeRefresh = true; });
@@ -156,7 +149,7 @@ try {
   await page.waitForFunction(() => !window.__beforeRefresh, null, { timeout: 15000 }).catch(() => { throw new Error('Refresh app did not reload the installed window.'); });
   await page.getByRole('heading', { name: 'Point of sale', exact: true }).waitFor();
   if (pageErrors.length) throw new Error(`Browser errors: ${pageErrors.join('\n')}`);
-  console.log('PASS: Chromium installability, manifest/icons, network-only API, desktop/compact install actions, six window sizes, installed-window refresh and accessible offline notice.');
+  console.log('PASS: Chromium installability, manifest/icons, network-only API, desktop/compact install actions, six window sizes, header refresh and accessible offline notice.');
 } catch (error) {
   await recordFailure(page, error, 'pwa-failure', pageErrors);
   process.exitCode = 1;
