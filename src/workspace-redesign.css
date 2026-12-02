@@ -552,11 +552,11 @@ td small { font-size:11px; color:#566064; }
 @media(max-width:900px){.weekly-scorecard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-scorecard-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.weekly-scorecard-toolbar{padding:13px}.weekly-scorecard-toolbar label,.weekly-scorecard-toolbar select{width:100%;min-width:0}.weekly-scorecard-metrics{padding:12px;gap:6px}.weekly-scorecard-metrics strong{font-size:17px}.weekly-scorecard-summary{gap:8px}.weekly-scorecard-summary>div{padding:12px}.weekly-scorecard-detail{padding:14px}.weekly-scorecard-review>div{flex-direction:column;align-items:stretch}.weekly-scorecard-review .button{justify-content:center}}
 
-/* Installed app: refresh control (there is no browser reload button). */
+/* Refresh control: the installed app window has no browser reload button. */
 .topbar-refresh.refreshing svg { animation: topbar-refresh-spin .8s linear infinite; }
 @keyframes topbar-refresh-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .topbar-refresh.refreshing svg { animation: none; } }
-/* Phones hide header icon buttons; an installed phone app still needs this one. */
+/* Phones hide header icon buttons; keep refresh for installed phone apps. */
 @media (max-width: 640px) { .topbar-right > .icon-button.topbar-refresh { display: inline-flex; width: 36px; height: 36px; } }
 
 /* Large monitors: scale the whole interface instead of leaving a small
