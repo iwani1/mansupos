@@ -99,7 +99,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@sparticuz/chromium": "^133.0.0",
+    "@sparticuz/chromium": "^158.0.0",
     "@vitejs/plugin-react": "^6.3.0",
     "axe-core": "^4.14.1",
     "electron": "45.4.1",
