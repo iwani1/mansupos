@@ -436,7 +436,7 @@ td small { font-size: 10px; line-height: 1.5; }
 .wholesale-flow { gap: 14px; }.wholesale-panel { padding: 19px; }
 .wholesale-panel-heading { margin-bottom: 16px; }.wholesale-panel-heading h2 { font-size: 17px; }
 .wholesale-step-number { width: 30px; height: 30px; border-radius: 3px; font: 800 11px 'Manrope',sans-serif; }
-.wholesale-products { max-height: 320px; border-radius: 3px; }
+.wholesale-products { max-height: max(320px, calc(100vh - 260px)); max-height: max(320px, calc(100dvh - 260px)); border-radius: 3px; }
 .wholesale-product { min-height: 68px; padding: 9px 12px; }.wholesale-product:hover:not(:disabled) { background: var(--paper); }
 .wholesale-line { border-radius: 3px; }
 .wholesale-summary { padding: 18px; border-top: 3px solid var(--brand); border-radius: 3px; }
