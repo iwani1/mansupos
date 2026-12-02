@@ -769,7 +769,7 @@ export class SalesService {
     if (!this.config.liveRetailCashDirect || !this.config.writesEnabled) return { checked: 0, cancelled: 0 };
     const system = { id: 'system', role: 'owner', name: 'System' };
     const before = new Date(Date.now() - this.config.abandonedOrderMinutes * 60000).toISOString();
-    const rows = this.db.prepare(`SELECT id FROM sales WHERE status='awaiting_payment' AND sale_type='retail'
+    const rows = this.db.prepare(`SELECT id FROM sales WHERE status='awaiting_payment' AND sale_type IN ('retail','trade')
       AND payment_method IS NULL AND created_at < ? ORDER BY created_at LIMIT ?`).all(before, limit);
     let cancelled = 0;
     for (const { id } of rows) {
