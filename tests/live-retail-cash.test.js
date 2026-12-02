@@ -35,7 +35,9 @@ test('direct retail cash refuses unsafe combinations and the read-only pilot', (
     { POS_ALLOW_LIVE_WRITES: 'false' },
     { POS_OWNER_APPROVAL_REFERENCE: 'short' },
     { POS_REQUIRE_SHIFT: 'false' },
-    { POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'wholesale-reference' },
+    { POS_LIVE_WHOLESALE_APPROVED: 'true' },
+    { POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'short' },
+    { POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'owner-chat-2026-11-16-cash-retail' },
     { POS_INSTORE_CASH_APPROVED: 'true' },
     { POS_DESKTOP_SETUP_APPROVED: 'true' },
     { WOO_CONSUMER_KEY: '' },
@@ -44,6 +46,15 @@ test('direct retail cash refuses unsafe combinations and the read-only pilot', (
   ];
   for (const change of bad) assert.throws(() => readConfig({ ...tradingEnv, ...change }), Error, JSON.stringify(change));
   assert.throws(() => readConfig({ ...tradingEnv, POS_MODE: 'staging', WOO_BASE_URL: 'https://staging.example.com' }));
+});
+
+test('direct cash can also carry Wholesale, but only with its own approval and acceptance reference', () => {
+  const config = readConfig({ ...tradingEnv, POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'owner-2026-12-02-wholesale-cash' });
+  assert.equal(config.liveRetailCashDirect, true);
+  assert.equal(config.wholesaleWritesEnabled, true);
+  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.equal(config.requireShift, true);
+  assert.equal(readConfig({ ...tradingEnv, POS_STAGING_WHOLESALE_APPROVED: 'true' }).wholesaleWritesEnabled, false, 'A staging flag never enables live Wholesale.');
 });
 
 test('without the explicit switch, production live checkout stays locked', () => {
@@ -146,7 +157,7 @@ test('if the order list cannot be read, a last-unit sale fails closed; plentiful
   assert.equal(ok.status, 201, JSON.stringify(ok.data));
 });
 
-test('wholesale stays locked under direct retail cash', async t => {
+test('wholesale stays locked under direct retail cash without its own approval', async t => {
   const h = await harness(t);
   const res = await h.request('/sales/prepare', { method: 'POST', token: h.token, body: { ...cartOf(), saleType: 'wholesale', wholesaleApproved: true, items: [{ productId: 10, variationId: 11, quantity: 1, agreedUnitPrice: 5000 }] } });
   assert.equal(res.status, 403);

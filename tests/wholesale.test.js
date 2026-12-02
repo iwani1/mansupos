@@ -514,6 +514,28 @@ test('simulated live Wholesale requires its distinct acceptance gate and can rec
   assert.equal(h.api.state.payments, 1);
 });
 
+test('direct live cash with Wholesale approval prepares the exact agreed gross and records cash only', async t => {
+  const h = await harness(t, 'live', { env: {
+    POS_STAGING_APPROVED: 'false', POS_ALLOW_LIVE_WRITES: 'true', POS_REQUIRE_SHIFT: 'true',
+    POS_LIVE_RETAIL_CASH_DIRECT: 'true', POS_OWNER_APPROVAL_REFERENCE: 'owner-chat-2026-11-16-cash-retail',
+    POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'simulated-wholesale-cash-acceptance',
+  } });
+  assert.equal(h.config.liveRetailCashDirect, true);
+  assert.equal(h.config.wholesaleWritesEnabled, true);
+  assert.equal((await h.request('/shifts/open', { method: 'POST', token: h.token, body: { openingFloat: 5000 } })).status, 201);
+  const body = { ...wholesaleWithoutBuyer(4500), items: [{ productId: 10, variationId: 11, quantity: 2, agreedUnitPrice: 4500 }] };
+  const prepared = await prepare(h, body);
+  assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
+  assert.equal(prepared.data.sale.total, 9000, 'WooCommerce gross equals the agreed all-in amount');
+  assert.ok(h.api.state.reprices >= 1, 'The 15% taxed catalogue line was repriced to the agreed gross');
+  const momo = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'momo', reference: 'X-1', confirmed: true } });
+  assert.equal(momo.status, 403);
+  const paid = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 9000, confirmed: true } });
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+  assert.equal(paid.data.sale.status, 'paid');
+  assert.equal(h.api.state.payments, 1);
+});
+
 test('closing the separate wholesale gate blocks payment of an already prepared wholesale order', async t => {
   const h = await harness(t, 'staging', { env: { POS_STAGING_WHOLESALE_APPROVED: 'true' } });
   const { sale } = (await prepare(h, wholesale(h))).data;

@@ -129,3 +129,36 @@ test('retail-cash drop-in enables only cash Retail on the trading service, whate
     assert.throws(() => readConfig({ ...effective, POS_OWNER_APPROVAL_REFERENCE: '' }));
   }
 });
+
+test('wholesale-cash drop-in adds only the Wholesale flag to direct cash and needs its own private reference', () => {
+  const retail = fs.readFileSync('deploy/mansu-pos-live-trading.retail-cash.conf', 'utf8');
+  const dropIn = fs.readFileSync('deploy/mansu-pos-live-trading.wholesale-cash.conf', 'utf8');
+  assert.match(dropIn, /^ExecStartPre=$/m);
+  assert.match(dropIn, /^ExecStart=$/m);
+  assert.ok('wholesale-cash.conf' > 'retail-cash.conf', 'systemd must apply this drop-in after retail-cash.conf');
+  const starts = text => text.split('\n').filter(line => /^ExecStart(Pre)?=\/usr\/bin\/env /.test(line));
+  const startLines = starts(dropIn);
+  assert.equal(startLines.length, 2);
+  starts(retail).forEach((line, index) => assert.equal(startLines[index],
+    line.replace('POS_LIVE_WHOLESALE_APPROVED=false POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE= ', 'POS_LIVE_WHOLESALE_APPROVED=true ')));
+  const copied = {
+    ...parse(template), WOO_CONSUMER_KEY: 'ck_mock', WOO_CONSUMER_SECRET: 'cs_mock',
+    POS_OWNER_APPROVAL_REFERENCE: 'owner-chat-2026-11-16-cash-retail',
+    POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'owner-2026-12-02-wholesale-cash',
+    POS_INSTORE_CASH_APPROVED: 'true', POS_DESKTOP_SETUP_APPROVED: 'true', POS_STAGING_APPROVED: 'true',
+  };
+  for (const line of startLines) {
+    const effective = { ...copied };
+    for (const part of line.slice(line.indexOf('/usr/bin/env ') + 13, line.indexOf(' /usr/bin/node')).split(' ')) {
+      const equals = part.indexOf('=');
+      effective[part.slice(0, equals)] = part.slice(equals + 1);
+    }
+    const config = readConfig(effective);
+    assert.equal(config.liveRetailCashDirect, true);
+    assert.equal(config.wholesaleWritesEnabled, true);
+    assert.equal(config.inStoreCashEnabled, false);
+    assert.equal(config.desktopSetupEnabled, false);
+    assert.deepEqual(config.paymentMethods, ['cash']);
+    assert.throws(() => readConfig({ ...effective, POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: '' }), /ACCEPTANCE_REFERENCE/);
+  }
+});

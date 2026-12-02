@@ -228,3 +228,33 @@ Never restore an old POS database over the trading ledger. Unpaid POS orders can
 - Create staff accounts (Owner → Staff). Staff change their temporary password at first sign-in.
 - Make the GitHub repository private. For future updates, add a read-only **deploy key** for the server under GitHub → repository → Settings → Deploy keys. Claude can walk you through it.
 - Close every shift with a counted cash total each day.
+
+## 13. Switch on cash Wholesale (optional, owner decision 2026-12-02)
+
+This adds the **Wholesale** screen's *Prepare wholesale order* to the same direct cash till. Wholesale stays owner/manager-only and cash-only. Full payment is taken before goods leave. If WooCommerce cannot reproduce each agreed all-in amount exactly (tax included), the till refuses the order and leaves it unpaid.
+
+1. Write a short Wholesale acceptance note: who may agree prices, cash only, full payment before release, and how you'll check the first order's WooCommerce total. Give it its own reference, at least 8 characters and **different** from the retail one, e.g. `owner-2026-12-02-wholesale-cash`.
+2. Update the code to a release that includes this change, using the "If it already existed" and "Either way" commands in step 3.
+3. Add the reference to the private settings file:
+
+```bash
+nano /etc/mansu-pos-live-trading/pos.env
+```
+
+Set `POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE=` to your reference from point 1 and leave `POS_LIVE_WHOLESALE_APPROVED` as it is (the drop-in sets it).
+
+4. Install the Wholesale drop-in next to `retail-cash.conf` and restart:
+
+```bash
+install -m 0644 /opt/mansu-pos-live-trading/deploy/mansu-pos-live-trading.wholesale-cash.conf /etc/systemd/system/mansu-pos-live-trading.service.d/wholesale-cash.conf && systemctl daemon-reload && systemctl restart mansu-pos-live-trading && sleep 3 && systemctl status --no-pager mansu-pos-live-trading | head -15
+```
+
+The status should say `active (running)`. If it failed, `journalctl -u mansu-pos-live-trading -n 30 --no-pager` names the missing or reused reference.
+
+5. Reload the POS. The "Wholesale writes are separately locked" warning disappears. For the **first** wholesale order, open it in WooCommerce before taking cash and check that its total equals the agreed amount on the POS.
+
+Rollback (Retail keeps working):
+
+```bash
+rm /etc/systemd/system/mansu-pos-live-trading.service.d/wholesale-cash.conf && systemctl daemon-reload && systemctl restart mansu-pos-live-trading
+```
