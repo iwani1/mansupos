@@ -551,3 +551,18 @@ td small { font-size:11px; color:#566064; }
 .weekly-scorecard-none{display:flex;gap:10px;align-items:center;padding:15px 20px;font-size:12px;color:#5d6669}
 @media(max-width:900px){.weekly-scorecard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.weekly-scorecard-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.weekly-scorecard-toolbar{padding:13px}.weekly-scorecard-toolbar label,.weekly-scorecard-toolbar select{width:100%;min-width:0}.weekly-scorecard-metrics{padding:12px;gap:6px}.weekly-scorecard-metrics strong{font-size:17px}.weekly-scorecard-summary{gap:8px}.weekly-scorecard-summary>div{padding:12px}.weekly-scorecard-detail{padding:14px}.weekly-scorecard-review>div{flex-direction:column;align-items:stretch}.weekly-scorecard-review .button{justify-content:center}}
+
+/* Installed app: refresh control (there is no browser reload button). */
+.topbar-refresh.refreshing svg { animation: topbar-refresh-spin .8s linear infinite; }
+@keyframes topbar-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .topbar-refresh.refreshing svg { animation: none; } }
+/* Phones hide header icon buttons; an installed phone app still needs this one. */
+@media (max-width: 640px) { .topbar-right > .icon-button.topbar-refresh { display: inline-flex; width: 36px; height: 36px; } }
+
+/* Large monitors: scale the whole interface instead of leaving a small
+   laptop-sized layout floating in empty space. Layout width stays in the
+   1600-2050px range the design is tuned for. */
+@media (min-width: 1800px) { html { zoom: 1.1; } }
+@media (min-width: 2200px) { html { zoom: 1.25; } }
+@media (min-width: 2800px) { html { zoom: 1.5; } }
+@media (min-width: 3600px) { html { zoom: 1.8; } }
