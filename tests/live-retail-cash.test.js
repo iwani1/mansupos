@@ -191,3 +191,62 @@ test('untouched unpaid POS orders are cancelled after the abandon window; fresh 
   h.db.prepare("UPDATE sales SET created_at=?, payment_method='cash' WHERE id=?").run(longAgo, fresh.data.sale.id);
   assert.deepEqual(await h.sales.cancelAbandoned(), { checked: 0, cancelled: 0 });
 });
+
+async function paidThenEdited(t, edit) {
+  const h = await harness(t);
+  h.api.state.stock = 5;
+  const prepared = await h.request('/sales/prepare', { method: 'POST', token: h.token, body: cartOf() });
+  assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
+  const id = prepared.data.sale.id;
+  const paid = await h.request(`/sales/${id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 10000, confirmed: true } });
+  assert.equal(paid.data.sale.status, 'paid', JSON.stringify(paid.data));
+  // Someone edits the order in WooCommerce after the sale.
+  const original = h.api.order;
+  h.api.order = async orderId => edit(await original(orderId));
+  const checked = await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token });
+  assert.equal(checked.data.sale.status, 'needs_reconciliation', JSON.stringify(checked.data));
+  return { h, id };
+}
+const sizeSwap = o => ({ ...o, line_items: o.line_items.map(i => ({ ...i, variation_id: 12 })) });
+const extraUnit = o => ({ ...o, total: '200.00', line_items: o.line_items.map(i => ({ ...i, quantity: 2, subtotal: '200.00', total: '200.00' })) });
+
+test('an owner can accept a WooCommerce size swap with a reason; the old version is recorded', async t => {
+  const { h, id } = await paidThenEdited(t, sizeSwap);
+  const short = await h.request(`/sales/${id}/accept-remote`, { method: 'POST', token: h.token, body: { reason: 'ok' } });
+  assert.equal(short.status, 400);
+  const res = await h.request(`/sales/${id}/accept-remote`, { method: 'POST', token: h.token, body: { reason: 'Customer swapped M for L in WooCommerce; cash checked' } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.sale.status, 'paid');
+  assert.equal(res.data.sale.total, 10000);
+  const event = h.db.prepare("SELECT detail_json FROM sale_events WHERE sale_id=? AND event='sale.remote_version_accepted'").get(id);
+  const details = JSON.parse(event.detail_json);
+  assert.match(details.reason, /swapped M for L/);
+  assert.deepEqual(details.previousItems, [[10, 11, 1, 10000]]);
+  assert.deepEqual(details.newItems, [[10, 12, 1, 10000]]);
+  assert.ok(h.db.prepare("SELECT 1 FROM audit WHERE action='sale.remote_version_accepted' AND subject=?").get(id));
+  const again = await h.request(`/sales/${id}/accept-remote`, { method: 'POST', token: h.token, body: { reason: 'Second attempt should be refused' } });
+  assert.equal(again.status, 409, 'Only a sale in review can be accepted');
+});
+
+test('accepting a WooCommerce total above the cash taken is refused and changes nothing', async t => {
+  const { h, id } = await paidThenEdited(t, extraUnit);
+  const before = h.db.prepare('SELECT items_json, total FROM sales WHERE id=?').get(id);
+  const res = await h.request(`/sales/${id}/accept-remote`, { method: 'POST', token: h.token, body: { reason: 'Customer took a second dress in WooCommerce' } });
+  assert.equal(res.status, 409, JSON.stringify(res.data));
+  assert.match(res.data.error, /Cannot take this WooCommerce version/);
+  assert.deepEqual(h.db.prepare('SELECT items_json, total FROM sales WHERE id=?').get(id), before);
+  assert.equal(h.db.prepare("SELECT COUNT(*) n FROM sale_events WHERE sale_id=? AND event='sale.remote_version_accepted'").get(id).n, 0);
+});
+
+test('only an owner can accept a WooCommerce version', async t => {
+  const { h, id } = await paidThenEdited(t, sizeSwap);
+  for (const role of ['cashier', 'manager']) {
+    const username = `accept${role}`;
+    assert.equal((await h.request('/staff', { method: 'POST', token: h.token, body: { name: username, username, role, password: 'person-secret-passphrase-123' } })).status, 201);
+    const token = (await h.request('/auth/login', { method: 'POST', body: { username, password: 'person-secret-passphrase-123' } })).data.token;
+    await h.request('/auth/password', { method: 'POST', token, body: { currentPassword: 'person-secret-passphrase-123', newPassword: 'person-rotated-passphrase-123' } });
+    const res = await h.request(`/sales/${id}/accept-remote`, { method: 'POST', token, body: { reason: 'Trying without owner rights' } });
+    assert.equal(res.status, 403, role);
+  }
+  assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
+});

@@ -725,6 +725,53 @@ export class SalesService {
       }
     });
   }
+  // Owner decision after checking WooCommerce: an order that was edited there
+  // after the sale (size swap, quantity or price change) becomes the POS
+  // record. Only line/total differences can be accepted. Payment, refund,
+  // currency, status and paid-time problems still block, and the old and new
+  // amounts plus the owner's reason are kept in the sale history and audit log.
+  async acceptRemoteVersion(user, id, reason) {
+    const why = String(reason || '').replace(/\s+/g, ' ').trim();
+    if (why.length < 10 || why.length > 300) throw new AppError('Give a reason of 10 to 300 characters, e.g. what changed and that the cash was checked.', 400);
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id, { readOnly: true });
+      if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
+      if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot change sale records.', 403, 'CHECKOUT_LOCKED');
+      if (row.sale_type !== 'retail') throw new AppError('Only retail sales can take the WooCommerce version. Review wholesale orders against the approved quote.', 409);
+      if (row.status !== 'needs_reconciliation' || !row.woo_order_id) throw new AppError('Only a sale that needs review and is linked to a WooCommerce order can take its version.', 409);
+      let order;
+      try { order = await this.api.order(row.woo_order_id); } catch { throw new AppError('Could not read the WooCommerce order. Nothing was changed; try again.', 503); }
+      this.assertRemoteIdentity(row, order);
+      if (order.currency !== this.config.currency) throw new AppError('The WooCommerce order is not in the store currency. Nothing was changed.', 409, 'RECONCILIATION_REQUIRED');
+      const total = cents(order.total);
+      if (!Number.isSafeInteger(total) || total < 1) throw new AppError('WooCommerce returned an invalid order total. Nothing was changed.', 409, 'RECONCILIATION_REQUIRED');
+      const originals = JSON.parse(row.items_json || '[]');
+      const items = (order.line_items || []).map(item => {
+        const original = originals.find(i => i.productId === item.product_id && i.variationId === (item.variation_id || 0));
+        return { productId: item.product_id, variationId: item.variation_id || 0, name: item.name, label: item.meta_data?.find(m => ['Size', 'size'].includes(m.key))?.value || original?.label || '', sku: item.sku || '', image: original?.image || '', price: money(item.price), quantity: item.quantity, total: money(item.total), tax: money(item.total_tax) };
+      });
+      const lineProblem = retailOrderProblem(row, order);
+      const totalChanged = row.prepared_total > 0 && total !== row.prepared_total;
+      if (!lineProblem && !totalChanged) throw new AppError('The POS record already matches WooCommerce lines and total. Use Reconcile to see what still needs review.', 409);
+      const candidate = { ...row, items_json: JSON.stringify(items), prepared_total: row.prepared_total > 0 ? total : row.prepared_total };
+      const remaining = retailOrderProblem(candidate, order) || retailPaymentProblem(candidate, order);
+      if (remaining) throw new AppError(`Cannot take this WooCommerce version: ${remaining}`, 409, 'RECONCILIATION_REQUIRED');
+      const tax = money(order.total_tax);
+      const subtotal = (order.line_items || []).reduce((sum, i) => sum + money(i.subtotal), 0);
+      localTransaction(this.db, () => {
+        this.db.prepare('UPDATE sales SET items_json=?,prepared_total=?,total=?,tax=?,subtotal=?,updated_at=? WHERE id=?')
+          .run(candidate.items_json, candidate.prepared_total, total, tax, subtotal, now(), id);
+        const compact = list => list.map(item => [item.productId, item.variationId, item.quantity, item.total]);
+        let details = { reason: why, previousTotalCents: row.total, newTotalCents: total, shiftId: row.shift_id || null,
+          previousItems: compact(originals), newItems: compact(items) };
+        if (JSON.stringify(details).length > 1000) details = { ...details, previousItems: originals.length, newItems: items.length };
+        saleEvent(this.db, id, 'sale.remote_version_accepted', user.id, { wooOrderId: row.woo_order_id, amountCents: total, details });
+        audit(this.db, user.id, 'sale.remote_version_accepted', id);
+      });
+      return saleView(this.saveRemote(this.get(id, user), order, user.id));
+    });
+  }
   async reconcile(user, id) {
     return this.exclusive(`sale:${id}`, async () => {
       const row = this.get(id, user);
