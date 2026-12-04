@@ -264,6 +264,14 @@
       "description": "Two to four views of one dataset above its panel. Underlined, sentence case; selected is ink with a 2px brand-ink underline. Roving tabindex with Arrow, Home and End.",
       "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Stock levels</button><button role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Stock count</button><button role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Movement history</button></div>",
       "css": ".ds-tabs{display:flex;gap:4px;border-bottom:1px solid #E7E2E5}.ds-tabs button{height:40px;margin-bottom:-1px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;font:600 14px/1 Manrope,system-ui,sans-serif;color:#6B656B;cursor:pointer}.ds-tabs button[aria-selected=true]{color:#1C1A1C;border-bottom-color:#B31365}.ds-tabs button:focus-visible{outline:2px solid #1C1A1C;outline-offset:-2px}"
+    },
+    {
+      "name": "Sign-in Panel",
+      "kind": "form",
+      "refersTo": "button-primary",
+      "description": "Boot, sign in and set password: centred 400px column on the canvas, sidebar brand row, one white panel with a 28px/700 h1, 14px muted lead, 48px fields with an in-field reveal on passwords, one full-width magenta primary, 12px muted footnote.",
+      "html": "<main class=\"ds-auth\"><div class=\"ds-auth-brand\"><span>M</span><b>MANSU<i>TRENDZGH</i></b></div><form class=\"ds-auth-panel\"><h1>Open your register.</h1><p>Sign in to your live workspace.</p><label>Username<input></label><label>Password<input type=\"password\"></label><button>Sign in</button></form></main>",
+      "css": ".ds-auth{max-width:400px;margin:auto;display:grid;gap:24px;font-family:Manrope,system-ui,sans-serif}.ds-auth-brand{display:flex;align-items:center;gap:12px;font:700 14px/1.2 Manrope}.ds-auth-brand span{width:32px;height:32px;display:grid;place-items:center;border-radius:6px;background:#DC147E;color:#fff}.ds-auth-brand i{font-style:normal;font-weight:500}.ds-auth-panel{display:grid;gap:16px;padding:32px;background:#fff;border:1px solid #E7E2E5;border-radius:8px}.ds-auth-panel h1{margin:0;font:700 28px/1.2 Manrope;color:#1C1A1C}.ds-auth-panel p{margin:-8px 0 8px;font-size:14px;color:#6B656B}.ds-auth-panel label{display:grid;gap:8px;font:600 13px/1.3 Manrope;color:#1C1A1C}.ds-auth-panel input{height:48px;padding:0 12px;border:1px solid #8C858A;border-radius:6px;font-size:16px}.ds-auth-panel button{height:48px;border:0;border-radius:6px;background:#DC147E;color:#fff;font:600 14px/1 Manrope}"
     }
   ],
   "narrative": {

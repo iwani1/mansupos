@@ -262,6 +262,7 @@ A panel exists only to group a set of controls or a table. Never a panel inside 
 - Required fields marked "Required" in the label; optional ones are the default.
 - Native `<select>` styled to the same height/border; chips (40px, 48px on counter surfaces and touch; 8px apart; selected = Rosé Wash fill with a `--brand-ink` border and text) for ≤5 mutually exclusive filters or horizontally scrolling categories.
 - Enter submits the form when it is valid. Validation runs on blur and on submit, not on every keystroke.
+- Password fields carry a 40px reveal button inside the right edge of the field (eye icon, `aria-label` "Show" / "Hide", `aria-pressed`, `aria-controls` the input). It never submits and never changes `autocomplete`.
 
 ### Section tabs
 
@@ -334,6 +335,13 @@ Bottom-centre on desktop, above any bottom bar on phones; ink background, white 
 - ≤1080px: sidebar becomes a focus-trapped drawer from a menu button.
 - ≤640px: bottom tab bar, 64px with safe-area inset, max 5 items (role-dependent; cashier: Sell, Sales, Drawer, Returns, More), icon 22px + 12px/600 label, active item `--brand-ink`.
 - Content and toasts are padded by the bar height (+ the sale bar on the register) so nothing is covered.
+
+### Sign-in (boot, sign in, set password)
+
+- One centred 400px column on `--canvas`: the sidebar's brand row (32px magenta mark, wordmark 14px/700, "Retail POS" 12px muted), one white panel (`--line` border, `--radius-lg`, 32px padding, 24px with 20px sides on phones), then an optional 12px muted footnote with a 14px icon.
+- Panel: h1 28px/700 sentence case, a 14px muted lead, notices, 48px fields with labels above, one full-width magenta primary. Secondary (Install app) and quiet (Sign out) follow it full width.
+- No marketing panel, editorial headline, eyebrow, serif, black button or entrance animation. Phones top-align the column instead of centring it.
+- The boot screen is the same frame with a spinner (or an error notice with Try again) in the panel; its h1 is visually hidden.
 
 ---
 
