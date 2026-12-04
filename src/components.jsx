@@ -50,8 +50,8 @@ export function Modal({ title, subtitle, children, onClose, wide = false, busy =
 }
 // In-app confirmation (DESIGN.md: never window.confirm). The destructive
 // action is the filled danger button; Cancel and Escape leave everything as it was.
-export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel }) {
-  return <Modal title={title} onClose={onCancel} className="confirm-dialog ds"><div className="modal-body"><p>{children}</p></div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={onCancel}>Cancel</button><button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button></div></Modal>;
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Cancel', onConfirm, onCancel }) {
+  return <Modal title={title} onClose={onCancel} className="confirm-dialog ds"><div className="modal-body"><p>{children}</p></div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={onCancel}>{cancelLabel}</button><button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button></div></Modal>;
 }
 export function Notice({ children, tone = 'info', icon: Icon = AlertCircle }) { return <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : undefined}><Icon size={18} /><div>{children}</div></div>; }
 // Page header (DESIGN.md "Page header"): the title and an optional one-line

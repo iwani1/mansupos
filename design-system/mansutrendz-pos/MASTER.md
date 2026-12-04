@@ -232,7 +232,7 @@ A panel exists only to group a set of controls or a table. Never a panel inside 
 - Headers sentence case, 12px, never uppercase-tracked.
 - Amounts, quantities and stock right-aligned, tabular; currency column header says "Amount (GH₵)" so cells may drop repeated currency where space is tight.
 - First column is the record's name (product + thumbnail 32px, or reference); it links to detail. The whole row is clickable when it has a detail view.
-- One row-action pattern: at most one visible small secondary button + an overflow menu (`⋯`) for the rest.
+- One row-action pattern: at most one visible small secondary button + an overflow menu (`⋯`) for the rest. Until an accessible menu component exists, the interim pattern is: one secondary button for the row's state action (Receipt, Record payment, Reconcile), quiet text buttons for viewing (Details, View quote), and a danger icon button for cancel, which always asks first in an in-app confirm dialog. A row shows one secondary button, except that an owner reviewing a sale in live mode also sees Accept Woo version beside Reconcile.
 - SKUs are shown in full (wrap) or middle-truncated with the end visible and a copy action; never end-truncated.
 - Status column uses the status badge.
 - Sort: header button with arrow icon, `aria-sort`. Filters live in a toolbar above the table: search (flex), then selects, then the count ("28 items").
