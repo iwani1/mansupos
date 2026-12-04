@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../server/app.js';
 import { readConfig } from '../server/config.js';
 import { RemoteError } from '../server/errors.js';
+import { lineRefund } from '../server/returns.js';
 
 const env0 = {
   NODE_ENV: 'test', POS_MODE: 'live', WOO_BASE_URL: 'https://www.mansutrendzgh.com',
@@ -120,6 +121,24 @@ test('returns can never exceed what was sold, across several returns', async t =
   assert.equal(info.lines.find(l => l.productId === 10).returnable, 0);
   assert.equal(info.lines.find(l => l.productId === 20).returnable, 1);
   assert.equal((await ret(h, [{ productId: 99, variationId: 0, quantity: 1, disposition: 'restock' }])).status, 400);
+});
+
+test('returning every unit refunds exactly what the line cost, never a rounding cent short', async t => {
+  assert.equal(lineRefund({ linePaid: 10000, sold: 3, returned: 0 }, 3), 10000);
+  assert.equal(lineRefund({ linePaid: 10000, sold: 3, returned: 0 }, 1) + lineRefund({ linePaid: 10000, sold: 3, returned: 1 }, 2), 10000);
+  const h = await harness(t);
+  // Three tees sold together for GH₵100.00: GH₵33.333… each.
+  const items = [{ productId: 10, variationId: 0, name: 'Plain Tee', label: '', sku: 'TEE', price: 3333, quantity: 3, total: 10000 }];
+  h.db.prepare('UPDATE sales SET items_json=?,total=10000,subtotal=10000,prepared_total=10000 WHERE id=?').run(JSON.stringify(items), h.saleId);
+  const first = await ret(h, [{ productId: 10, variationId: 0, quantity: 1, disposition: 'restock' }]);
+  assert.equal(first.data.return.refundTotal, 3333);
+  const second = await ret(h, [{ productId: 10, variationId: 0, quantity: 2, disposition: 'restock' }]);
+  assert.equal(second.status, 200, JSON.stringify(second.data));
+  assert.equal(second.data.return.refundTotal, 6667);
+  const refund = h.api.state.refunds[1];
+  assert.equal(refund.amount, '66.67');
+  assert.deepEqual(refund.line_items.map(l => l.refund_total), ['66.67'], 'Woo line refunds add up to the refund amount');
+  assert.deepEqual({ ...h.db.prepare('SELECT status,refunded FROM sales WHERE id=?').get(h.saleId) }, { status: 'refunded', refunded: 10000 });
 });
 
 test('a lost Woo response is never refunded twice', async t => {

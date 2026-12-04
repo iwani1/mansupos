@@ -46,6 +46,15 @@ export function returnsWriteState(config, inventoryState) {
   return { enabled: true, reason: 'The refund is recorded on the WooCommerce order and the cash on your shift.' };
 }
 
+// The refund for returning `quantity` more units of a sold line. Shares the
+// line's paid total by cumulative units, so returning every unit (in one or
+// several returns) refunds exactly what was paid, never a cent short.
+export function lineRefund(line, quantity) {
+  const paid = line.linePaid ?? line.unitRefund * line.sold;
+  const before = Math.min(line.sold, line.returned || 0), after = Math.min(line.sold, before + quantity);
+  return Math.floor(paid * after / line.sold) - Math.floor(paid * before / line.sold);
+}
+
 export class ReturnsService {
   constructor(db, api, inventory, shifts, config) {
     this.db = db; this.api = api; this.inventory = inventory; this.shifts = shifts; this.config = config;
@@ -71,7 +80,7 @@ export class ReturnsService {
   exclusive(work) { const run = this.queue.then(work, work); this.queue = run.catch(() => {}); return run; }
   tx(work) { this.db.exec('BEGIN IMMEDIATE'); try { const r = work(); this.db.exec('COMMIT'); return r; } catch (e) { this.db.exec('ROLLBACK'); throw e; } }
   nextNumber() {
-    const last = this.db.prepare("SELECT number FROM customer_returns ORDER BY number DESC LIMIT 1").get()?.number;
+    const last = this.db.prepare("SELECT number FROM customer_returns ORDER BY length(number) DESC, number DESC LIMIT 1").get()?.number;
     return `RTN-${String((last ? Number(last.split('-')[1]) : 0) + 1).padStart(5, '0')}`;
   }
 
@@ -98,7 +107,7 @@ export class ReturnsService {
       const paid = i.agreedLineTotal ?? i.total ?? i.price * i.quantity;
       const key = `${i.productId}:${i.variationId || 0}`;
       return { productId: i.productId, variationId: i.variationId || 0, name: i.name, label: i.label || '', sku: i.sku || '', image: i.image || '',
-        sold: i.quantity, returned: returned.get(key) || 0, returnable: Math.max(0, i.quantity - (returned.get(key) || 0)), unitRefund: Math.floor(paid / i.quantity) };
+        sold: i.quantity, returned: returned.get(key) || 0, returnable: Math.max(0, i.quantity - (returned.get(key) || 0)), unitRefund: Math.floor(paid / i.quantity), linePaid: paid };
     });
     const shift = this.shifts.current(this._user?.id);
     return { sale: { id: sale.id, number: sale.number, status: sale.status, total: sale.total, refunded: sale.refunded, tax: sale.tax, paymentMethod: sale.paymentMethod,
@@ -135,7 +144,7 @@ export class ReturnsService {
       if (l.quantity > soldLine.returnable) throw new AppError(`${soldLine.name}${soldLine.label ? ` (${soldLine.label})` : ''}: only ${soldLine.returnable} of ${soldLine.sold} can still be returned.`, 409, 'RETURN_EXCEEDS_SALE');
       return { ...soldLine, quantity: l.quantity, disposition: l.disposition };
     });
-    let total = chosen.reduce((s, l) => s + l.unitRefund * l.quantity, 0);
+    let total = chosen.reduce((s, l) => s + lineRefund(l, l.quantity), 0);
     total = Math.min(total, Math.max(0, sale.total - sale.refunded));
     const cash = sale.payment_method === 'cash';
     let shift = null;
@@ -167,10 +176,18 @@ export class ReturnsService {
         if (existing) refundId = existing.id;
         else {
           const order = await this.api.order(ret.woo_order_id);
-          const lineItems = items.map(i => {
+          // Line refunds use the stored unit price; any rounding cents (or a cap
+          // to the unrefunded balance) go on the last line so they sum to the total.
+          const amounts = items.map(i => i.unit_refund * i.quantity);
+          let rest = ret.refund_total - amounts.reduce((a, b) => a + b, 0);
+          for (let index = amounts.length - 1; index >= 0 && rest !== 0; index--) {
+            const step = Math.max(rest, -amounts[index]);
+            amounts[index] += step; rest -= step;
+          }
+          const lineItems = items.map((i, index) => {
             const wooLine = (order.line_items || []).find(l => l.product_id === i.product_id && (l.variation_id || 0) === i.variation_id);
             if (!wooLine) throw new AppError(`${i.name} is no longer on the WooCommerce order. Refund it in WooCommerce.`, 409);
-            return { id: wooLine.id, quantity: i.quantity, refund_total: (i.unit_refund * i.quantity / 100).toFixed(2), refund_tax: [] };
+            return { id: wooLine.id, quantity: i.quantity, refund_total: (amounts[index] / 100).toFixed(2), refund_tax: [] };
           });
           const created = await this.api.createRefund(ret.woo_order_id, { amount: (ret.refund_total / 100).toFixed(2), reason: reasonText, line_items: lineItems, api_refund: false, api_restock: false });
           refundId = Number(created?.id) || null;

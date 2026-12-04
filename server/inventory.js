@@ -112,6 +112,7 @@ export function stockPools(products, threshold) {
       rows.push({
         ...poolRow({ ...p, stock: first.stock, manageStock: true, stockSource: 'parent', stockStatus: shared.every(v => v.stockStatus === 'outofstock') ? 'outofstock' : p.stockStatus, price: first.price }, null, threshold),
         label: `All options · shared stock (${shared.map(v => v.label).join(', ')})`, sharedOptions: shared.length,
+        sharedVariationIds: shared.map(v => v.id),
       });
     }
     for (const v of p.variations) if (v.stockSource !== 'parent') rows.push(poolRow(p, v, threshold));
@@ -161,7 +162,9 @@ export class InventoryService {
     const sold = this.posUnitsSold(30);
     const lines = stockPools(catalog.products, threshold).map(line => {
       const units = line.variationId ? sold.get(line.key) || 0
-        : line.stockSource === 'parent' ? [...sold.entries()].filter(([k]) => k.startsWith(`${line.productId}:`)).reduce((s, [, n]) => s + n, 0)
+        // A shared pool sells through its parent and its shared options only;
+        // options that keep their own stock are counted on their own rows.
+        : line.stockSource === 'parent' ? [0, ...(line.sharedVariationIds || [])].reduce((s, id) => s + (sold.get(`${line.productId}:${id}`) || 0), 0)
           : sold.get(line.key) || 0;
       const daily = units / 30;
       return { ...line, posSold30: units, daysOfCover: line.stock != null && daily > 0 ? Math.max(0, Math.floor(line.stock / daily)) : null };

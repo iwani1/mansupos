@@ -1243,6 +1243,12 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const { active } = z.object({ active: z.boolean() }).parse(req.body);
     if (req.params.id === req.user.id) throw new AppError('You cannot deactivate your own account.', 400);
     localTransaction(db, () => {
+      // Reactivating someone counts against the plan's staff cap, like creating them.
+      const target = db.prepare('SELECT role, active FROM users WHERE id=?').get(req.params.id);
+      if (active && target && !target.active && config.maxStaff && ['manager', 'cashier'].includes(target.role) &&
+          db.prepare("SELECT COUNT(*) AS n FROM users WHERE active=1 AND role IN ('manager','cashier')").get().n >= config.maxStaff) {
+        throw new AppError(`Your plan includes ${config.maxStaff} staff accounts. Upgrade to add more, or deactivate someone first.`, 403, 'PLAN_LIMIT');
+      }
       const result = db.prepare('UPDATE users SET active=? WHERE id=?').run(active ? 1 : 0,req.params.id);
       if (!result.changes) throw new AppError('Staff member not found.', 404);
       if (!active) db.prepare('DELETE FROM sessions WHERE user_id=?').run(req.params.id);
