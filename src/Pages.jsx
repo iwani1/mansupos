@@ -110,6 +110,7 @@ export function Inventory({ catalog, config, user, active, refresh, notify }) {
   const [priceEditor, setPriceEditor] = useState(null);
   const [priceInput, setPriceInput] = useState('');
   const [priceBusy, setPriceBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const canViewPrices = !config.liveReadOnly && ['owner', 'manager'].includes(user.role);
   const canEditPrices = canViewPrices && user.role === 'owner';
   useEffect(() => {
@@ -179,7 +180,8 @@ export function Inventory({ catalog, config, user, active, refresh, notify }) {
     finally { setPriceBusy(false); }
   }
   async function removePrice() {
-    if (!priceEditor?.record || priceBusy || !window.confirm('Remove this private wholesale default? Existing approved sales will not change.')) return;
+    if (!priceEditor?.record || priceBusy) return;
+    setConfirmRemove(false);
     setPriceBusy(true); setPriceError('');
     try {
       const { line, record } = priceEditor;
@@ -189,50 +191,69 @@ export function Inventory({ catalog, config, user, active, refresh, notify }) {
     } catch (error) { setPriceError(error.message); }
     finally { setPriceBusy(false); }
   }
-  return <>
+  const filters = [
+    { id: 'all', label: 'All stock', count: lines.length },
+    { id: 'low', label: 'Low stock', count: low.length },
+    { id: 'out', label: 'No physical stock', count: out.length },
+    { id: 'missing', label: 'Missing SKU', count: missing.length },
+  ];
+  const closeEditor = () => { setPriceEditor(null); setPriceError(''); setConfirmRemove(false); };
+  // MASTER.md "Dashboard patterns": every figure leads to the list behind it.
+  const showFilter = id => { setFilter(id); setQuery(''); document.getElementById('stock-register')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+  return <div className="inventory-page records-page ds">
     <PageHeading eyebrow="Stock overview" title="Inventory" description={config.mode === 'demo' ? 'Sample quantities for the real product catalogue. Your website is unchanged.' : 'Stock visibility. WooCommerce remains the source of truth; owners and managers change stock and prices in Stock control.'}>
-      <button className="button secondary" onClick={sync} disabled={refreshing}><RefreshCw size={16} className={refreshing ? 'spin' : ''}/>Refresh catalogue</button>
+      <button className="button secondary" onClick={sync} disabled={refreshing}><RefreshCw size={16} aria-hidden="true" className={refreshing ? 'spin' : ''}/>Refresh catalogue</button>
     </PageHeading>
-    <div className="stats-grid four">
-      <Stat label="Products" value={catalog?.products.length || 0} detail="In this catalogue"/>
-      <Stat label="Tracked stock" value={incomplete ? '—' : tracked} detail={incomplete ? 'Incomplete or unverified · review stock' : config.mode === 'demo' ? 'Demo quantities' : 'Shared quantities counted once'}/>
-      <Stat label="Low-stock records" value={stockStale ? '—' : low.length} detail={stockStale ? 'Refresh to verify stock' : `At or below ${config.lowStockThreshold} units`} tone="warm"/>
-      <Stat label="Missing SKUs" value={missing.length} detail="Product / variation records"/>
+    <div className="stats-grid four kpi-strip" role="group" aria-label="Stock summary">
+      <button type="button" className="stat-card" onClick={() => showFilter('all')}><span className="stat-top">Products</span><strong>{catalog?.products.length || 0}</strong><p>In this catalogue</p></button>
+      <button type="button" className="stat-card" onClick={() => showFilter('all')}><span className="stat-top">Tracked stock</span><strong>{incomplete ? '—' : tracked}</strong><p>{incomplete ? 'Incomplete or unverified · review stock' : config.mode === 'demo' ? 'Demo quantities' : 'Shared quantities counted once'}</p></button>
+      <button type="button" className={`stat-card ${!stockStale && low.length ? 'attention' : ''}`} onClick={() => showFilter('low')}><span className="stat-top">Low-stock records</span><strong>{stockStale ? '—' : low.length}</strong><p>{stockStale ? 'Refresh to verify stock' : `At or below ${config.lowStockThreshold} units`}</p></button>
+      <button type="button" className={`stat-card ${missing.length ? 'attention' : ''}`} onClick={() => showFilter('missing')}><span className="stat-top">Missing SKUs</span><strong>{missing.length}</strong><p>Product / variation records</p></button>
     </div>
     {catalog?.stale && <Notice tone="warning">Showing cached catalogue data. Stock quantities and availability are not verified; refresh before relying on them.</Notice>}
     {catalog?.error && !catalog.stale && <Notice tone="warning">Stock could not be verified: {catalog.error}</Notice>}
     {requireStockSource && catalog?.complete === false && <Notice tone="warning">The WooCommerce catalogue is incomplete. The stock register shows loaded options only; a complete tracked-stock total cannot be calculated.</Notice>}
     {requireStockSource && catalog?.unsupported > 0 && <Notice tone="warning">{catalog.unsupported} unsupported online {catalog.unsupported === 1 ? 'product type is' : 'product types are'} excluded from this stock register.</Notice>}
-    {canViewPrices && <Notice>Private wholesale prices are POS-only defaults for owner/manager quotes. They never change or appear on the public WooCommerce product page. WooCommerce stock remains read-only here.</Notice>}
     {priceError && !priceEditor && <Notice tone="warning">Private wholesale prices are unavailable: {priceError} <button type="button" className="text-button" onClick={() => setPriceReload(value => value + 1)}>Retry private prices</button></Notice>}
-    <div className="surface records-surface">
-      <div className="section-heading"><div><h2>Stock register</h2><p>Options stay visible individually; shared parent stock is counted once above.</p></div><span className="records-count">{filtered.length} shown</span></div>
-      <div className="table-toolbar"><div className="search-field compact"><Search size={18}/><input placeholder="Search product or SKU…" aria-label="Search inventory" value={query} onChange={e => setQuery(e.target.value)}/></div><select className="select" aria-label="Filter inventory" value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All stock ({lines.length})</option><option value="low">Low stock ({low.length})</option><option value="out">No physical stock ({out.length})</option><option value="missing">Missing SKU ({missing.length})</option></select></div>
-      <p className="table-swipe-hint">Swipe or scroll sideways to inspect all stock columns.</p>
-      <TableRegion label="Inventory stock records"><table className="responsive-table records-inventory inventory-table"><thead><tr><th>Product</th><th>Size / variant</th><th>SKU / barcode</th><th>Retail price</th>{canViewPrices && <th>Private wholesale</th>}<th>Available</th><th>Stock status</th></tr></thead><tbody>{filtered.map(l => {
+    <section className="records-panel" id="stock-register" aria-labelledby="stock-register-title"><h2 id="stock-register-title" className="sr-only">Stock register</h2>
+      <div className="table-toolbar"><label className="search-field compact"><Search size={18} aria-hidden="true"/><input placeholder="Product, option or SKU" aria-label="Search inventory" value={query} onChange={e => setQuery(e.target.value)}/></label>
+        <div className="filter-chips" role="group" aria-label="Filter inventory">{filters.map(item => <button key={item.id} type="button" aria-pressed={filter === item.id} className={filter === item.id ? 'active' : ''} onClick={() => setFilter(item.id)}>{item.label}<span>{item.count}</span></button>)}</div>
+        <span className="records-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</span></div>
+      <p className="table-swipe-hint">Scroll sideways to see every column.</p>
+      <TableRegion label="Inventory stock records"><table className="responsive-table records-inventory inventory-table"><thead><tr><th scope="col">Product</th><th scope="col">Option</th><th scope="col">SKU</th><th scope="col" className="right">Retail price</th>{canViewPrices && <th scope="col" className="right">Private wholesale</th>}<th scope="col" className="right">Available</th><th scope="col">Status</th></tr></thead><tbody>{filtered.map(l => {
         const state = status(l);
         const product = catalog?.products.find(p => p.id === l.productId);
         const option = l.variationId ? product?.variations.find(v => v.id === l.variationId) : null;
         const saved = privatePrices.find(item => item.productId === l.productId && item.variationId === l.variationId);
         const wholesale = matchingWholesalePrice(product, option, privatePrices, config.mode === 'demo' || Boolean(catalog?.complete && !catalog?.stale && !catalog?.error));
-        return <tr key={`${l.productId}:${l.variationId}`}><td data-label="Product"><div className="table-product"><ProductImage src={l.image} name={l.name}/><div><strong className="table-primary">{l.name}</strong><small>{l.category}</small></div></div></td><td data-label="Size / variant"><Badge>{l.label}</Badge></td><td data-label="SKU / barcode"><span className="sku-cell" title={l.sku}>{l.sku || 'Missing SKU'}</span>{skuCounts[l.sku] > 1 && <small className="error-text">Duplicate SKU</small>}</td><td data-label="Retail price" className="tabular">{money(l.price)}</td>{canViewPrices && <td data-label="Private wholesale"><strong>{priceError ? 'Unavailable' : priceLoading ? 'Checking…' : wholesale != null ? money(wholesale) : saved ? 'Needs review' : 'Not set'}</strong>{canEditPrices && <button type="button" className="text-button" disabled={priceLoading || Boolean(priceError)} onClick={() => editPrice(l)}>{saved ? 'Edit private price' : 'Set private price'}</button>}</td>}<td data-label="Available"><strong>{stockStale || stockUnknown(l, requireStockSource) ? '—' : l.manageStock ? l.stock : 'Not tracked'}</strong>{l.stockSource === 'parent' && <small>Shared across options</small>}</td><td data-label="Stock status"><Badge dot tone={state.tone}>{state.label}</Badge></td></tr>;
+        const wholesaleText = priceError ? 'Unavailable' : priceLoading ? 'Checking…' : wholesale != null ? money(wholesale) : saved ? 'Needs review' : 'Not set';
+        return <tr key={`${l.productId}:${l.variationId}`} className={`tone-${state.tone}`}>
+          <td data-label="Product" className="cell-product"><div className="table-product"><ProductImage src={l.image} name={l.name}/><div><strong className="table-primary">{l.name}</strong><small>{l.category}</small></div></div></td>
+          <td data-label="Size / variant" className="cell-option"><span className="option-label">{l.label}</span></td>
+          <td data-label="SKU / barcode" className="cell-sku">{l.sku ? <span className="sku-cell" title={l.sku}>{l.sku}</span> : <span className="sku-missing">Missing SKU</span>}{skuCounts[l.sku] > 1 && <small className="error-text">Duplicate SKU</small>}</td>
+          <td data-label="Retail price" className="right cell-retail">{money(l.price)}</td>
+          {canViewPrices && <td data-label="Private wholesale" className="right cell-wholesale"><span className={wholesale != null ? 'wholesale-value' : 'wholesale-value muted'}>{wholesaleText}</span>{canEditPrices && <button type="button" className="text-button" disabled={priceLoading || Boolean(priceError)} onClick={() => editPrice(l)}>{saved ? 'Edit private price' : 'Set private price'}</button>}</td>}
+          <td data-label="Available" className="right cell-available"><strong>{stockStale || stockUnknown(l, requireStockSource) ? '—' : l.manageStock ? l.stock : 'Not tracked'}</strong>{l.stockSource === 'parent' && <small>Shared across options</small>}</td>
+          <td data-label="Stock status" className="cell-status"><Badge dot tone={state.tone}>{state.label}</Badge></td></tr>;
       })}</tbody></table>{!filtered.length && <Empty icon={Package} title={lines.length?'No matching stock records':'No stock records yet'} action={(query.trim()||filter!=='all')&&<button className="button secondary" onClick={()=>{setQuery('');setFilter('all');}}>Clear filters</button>}>{lines.length?'Try a different search or filter.':'Refresh the catalogue to see stock records.'}</Empty>}</TableRegion>
-      <div className="table-footer">{filtered.length} stock records<span>WooCommerce retail prices and stock are not edited here.</span></div>
-    </div>
-    {priceEditor && <Modal title="Private wholesale price" subtitle={`${priceEditor.line.name} · ${priceEditor.line.label || 'Standard'}`} onClose={() => { setPriceEditor(null); setPriceError(''); }} busy={priceBusy}>
+      <div className="table-footer"><span>{lines.length} stock records · options listed one by one; shared parent stock is counted once in the summary</span><span>{canViewPrices ? 'Private wholesale prices are POS-only defaults for owner/manager quotes and never appear on the website. ' : ''}WooCommerce retail prices and stock are not edited here.</span></div>
+    </section>
+    {priceEditor && <Modal title="Private wholesale price" subtitle={`${priceEditor.line.name} · ${priceEditor.line.label || 'Standard'}`} onClose={closeEditor} busy={priceBusy} className="price-modal ds">
       <form onSubmit={savePrice}><div className="modal-body form-stack">
-        <Notice>Only authorised POS staff can see this default. It does not change the website retail price or stock. A manager still approves each wholesale quote before payment.</Notice>
-        <div className="connection-rows"><div><span>Website retail price</span><strong>{money(priceEditor.line.price)}</strong></div><div><span>Product / option</span><strong>{priceEditor.line.sku || 'No option SKU · linked by Woo ID'}</strong></div></div>
+        <dl className="price-facts"><div><dt>Website retail price</dt><dd>{money(priceEditor.line.price)}</dd></div><div><dt>Product / option</dt><dd>{priceEditor.line.sku || 'No option SKU · linked by Woo ID'}</dd></div></dl>
         {priceEditor.record && !priceEditor.record.valid && <Notice tone="warning">Woo product or option details changed, or the catalogue is stale. Check the physical goods before approving this price again.</Notice>}
-        <label>Wholesale unit price (GH₵, all-in)<input className="input" type="text" inputMode="decimal" maxLength={10} placeholder="e.g. 75.00" required value={priceInput} onChange={event => setPriceInput(event.target.value)} disabled={priceBusy}/></label>
+        <label className="field-label" htmlFor="private-price-input">Wholesale unit price (GH₵, all-in)</label>
+        <div className="money-field"><span aria-hidden="true">GH₵</span><input id="private-price-input" className="input" type="text" inputMode="decimal" maxLength={10} required aria-describedby="private-price-hint" value={priceInput} onChange={event => setPriceInput(event.target.value)} disabled={priceBusy}/></div>
+        <p className="field-hint" id="private-price-hint">For example 75.00. Only authorised POS staff see this default. It does not change the website retail price or stock, and a manager still approves each wholesale quote before payment.</p>
         {priceError && <Notice tone="error">{priceError}</Notice>}
       </div><div className="modal-footer" role="group" aria-label="Private price actions">
-        {priceEditor.record && <button type="button" className="button secondary" onClick={removePrice} disabled={priceBusy}>Remove default</button>}
-        <button type="button" className="button secondary" onClick={() => { setPriceEditor(null); setPriceError(''); }} disabled={priceBusy}>Cancel</button>
+        {priceEditor.record && <button type="button" className="button danger-outline" onClick={() => setConfirmRemove(true)} disabled={priceBusy}>Remove default</button>}
+        <button type="button" className="button secondary" onClick={closeEditor} disabled={priceBusy}>Cancel</button>
         <button className="button primary" disabled={priceBusy || wholesaleCents(priceInput) == null}>{priceBusy ? 'Saving…' : 'Save private price'}</button>
       </div></form>
     </Modal>}
-  </>;
+    {confirmRemove && priceEditor?.record && <ConfirmDialog title="Remove this private wholesale default?" confirmLabel="Remove default" cancelLabel="Keep default" onCancel={() => setConfirmRemove(false)} onConfirm={removePrice}>Existing approved sales will not change. WooCommerce is not changed.</ConfirmDialog>}
+  </div>;
 }
 
 export function SalesChart({ daily, days }) {
