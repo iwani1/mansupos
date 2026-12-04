@@ -1,0 +1,449 @@
+/* Point of sale, option picker, scanner, held sales, payment and receipt on
+   the approved design system (design-system/mansutrendz-pos/MASTER.md,
+   "Register (counter)"; DESIGN.md). Tokens come from tokens.css only.
+
+   The register page and these dialogs opt in with the `ds` class. Selectors
+   start with `html .app-shell .register-page.ds` (page) or `html body
+   .modal.ds` (dialogs, which render outside the shell) so they outrank the
+   legacy register-studio.css and counter-system.css layers, which stay in
+   place for screens that have not moved yet. Loaded last.
+
+   Counter rules: controls are 48px (--control-lg); the charge button 56px.
+   Magenta marks only the decision on each surface (Prepare order, Add to
+   sale, Complete payment, Print receipt). Every amount is ink and tabular. */
+
+:root {
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 48px;
+  --control-xl: 56px;
+  --cart-width: 380px;
+}
+@media (min-width: 1600px) { :root { --cart-width: 420px; } }
+
+/* ============ Page frame ============ */
+html .app-shell .main-content.register-main { padding: var(--space-6) var(--space-6) var(--space-6); background: var(--canvas); }
+html .app-shell .register-page.ds { color: var(--ink); }
+html .app-shell .register-page.ds .register-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--cart-width); gap: var(--space-6); align-items: start; }
+html .app-shell .register-page.ds .catalog-panel { min-width: 0; }
+
+/* Shared quiet controls on the counter: 48px, sentence case, no lift. */
+html .app-shell .register-page.ds .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-lg); height: var(--control-lg); padding: 0 var(--space-4); border-radius: var(--radius-md); font: 600 14px/1 var(--font-sans); letter-spacing: 0; box-shadow: none; transform: none; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .button.secondary { background: var(--surface); color: var(--ink); border: 1px solid var(--line-control); }
+html .app-shell .register-page.ds .button.secondary:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line-control); }
+html .app-shell .register-page.ds .button.secondary:active:not(:disabled) { background: var(--line); }
+html .app-shell .register-page.ds .icon-button { width: var(--control-lg); height: var(--control-lg); flex: 0 0 var(--control-lg); display: inline-grid; place-items: center; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-2); transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .icon-button:hover:not(:disabled) { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .count-pill { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--surface-sunken); color: var(--ink); font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+html .app-shell .register-page.ds kbd { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--muted); font: 600 12px/1 var(--font-sans); }
+
+/* ============ Toolbar: search · scan · held · layout · refresh ============ */
+html .app-shell .register-page.ds .catalog-controls { position: static; padding: 0; margin: 0 0 var(--space-4); border: 0; background: none; box-shadow: none; display: grid; gap: var(--space-3); }
+html .app-shell .register-page.ds .catalog-search-row { position: static; display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 0; background: none; border: 0; backdrop-filter: none; }
+html .app-shell .register-page.ds .catalog-search-row .search-field { flex: 1 1 auto; min-width: 0; min-height: var(--control-lg); height: var(--control-lg); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2) 0 var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--muted); box-shadow: none; transition: border-color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .catalog-search-row .search-field:focus-within { border-color: var(--ink); box-shadow: none; outline: 2px solid var(--focus); outline-offset: 1px; }
+html .app-shell .register-page.ds .catalog-search-row .search-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: 400 16px/1.4 var(--font-sans); outline: none; }
+html .app-shell .register-page.ds .catalog-search-row .search-field input::placeholder { color: var(--muted); opacity: 1; }
+html .app-shell .register-page.ds .catalog-search-row .search-field > button { display: inline-grid; place-items: center; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); color: var(--ink-2); }
+html .app-shell .register-page.ds .catalog-search-row .search-field > button:hover { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .catalog-search-row .search-field > kbd { margin-right: var(--space-2); }
+html .app-shell .register-page.ds .scanner-button { flex: none; min-height: var(--control-lg); padding: 0 var(--space-3) 0 var(--space-4); background: var(--surface) !important; color: var(--ink); border: 1px solid var(--line-control); border-radius: var(--radius-md); font-weight: 600; gap: var(--space-2); }
+html .app-shell .register-page.ds .scanner-button:hover:not(:disabled) { background: var(--surface-sunken) !important; }
+html .app-shell .register-page.ds .scanner-button kbd { background: var(--surface-sunken); color: var(--muted); border: 1px solid var(--line-strong); }
+html .app-shell .register-page.ds .cart-header .held-button { flex: none; min-height: var(--control-md); height: var(--control-md); margin-left: auto; padding: 0 var(--space-2) 0 var(--space-3); gap: var(--space-2); font-size: 13px; }
+html .app-shell .register-page.ds .cart-header .mobile-only { display: none; }
+html .app-shell .register-page.ds .held-button .count-pill { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .view-switch { display: inline-flex; flex: none; gap: 0; padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+html .app-shell .register-page.ds .view-switch .icon-button { flex-basis: 46px; width: 46px; height: 46px; border: 0; border-radius: 0; background: var(--surface); color: var(--muted); }
+html .app-shell .register-page.ds .view-switch .icon-button + .icon-button { border-left: 1px solid var(--line); }
+html .app-shell .register-page.ds .view-switch .icon-button.active { background: var(--surface-sunken); color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+
+/* ============ Filters: categories · stock · selling mode ============ */
+html .app-shell .register-page.ds .catalog-filter-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+html .app-shell .register-page.ds .category-tabs { flex: 1 1 auto; min-width: 0; display: flex; gap: var(--space-2); margin: 0; padding: 2px var(--space-8) 2px 2px; overflow-x: auto; border: 0; scrollbar-width: none; }
+/* More categories than fit: the row scrolls and fades at the cut edge. The end
+   padding keeps the last chip clear of the fade once scrolled to the end. */
+html .app-shell .register-page.ds .category-tabs { -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - 40px), transparent); mask-image: linear-gradient(to right, var(--ink) calc(100% - 40px), transparent); }
+html .app-shell .register-page.ds .category-tabs::-webkit-scrollbar { display: none; }
+html .app-shell .register-page.ds .category-tabs button { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-lg); height: var(--control-lg); padding: 0 var(--space-4); margin: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-2); font: 600 13px/1 var(--font-sans); white-space: nowrap; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .category-tabs button::after { display: none; }
+html .app-shell .register-page.ds .category-tabs button:hover:not(.active) { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .category-tabs button.active { background: var(--brand-soft); border-color: var(--brand-ink); color: var(--brand-ink); }
+html .app-shell .register-page.ds .category-tabs button span { margin: 0; padding: 0; background: none; color: inherit; opacity: 1; font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+html .app-shell .register-page.ds .category-tabs button:not(.active) span { color: var(--muted); }
+html .app-shell .register-page.ds .catalog-meta { flex: none; display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: 0; border: 0; min-height: 0; font-size: 13px; color: var(--ink-2); }
+html .app-shell .register-page.ds .check-label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-lg); padding: 0 var(--space-1); font: 600 13px/1 var(--font-sans); color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+html .app-shell .register-page.ds .check-label input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+html .app-shell .register-page.ds .selling-mode-row { display: block; margin: 0; padding: 0; border: 0; background: none; }
+html .app-shell .register-page.ds .selling-mode-row > div:first-child { display: none; }
+html .app-shell .register-page.ds .selling-mode-row .selling-mode { display: inline-flex; gap: 2px; padding: 2px; margin: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-sunken); }
+html .app-shell .register-page.ds .selling-mode-row .selling-mode button { min-width: 0; min-height: 34px; height: 34px; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: transparent; color: var(--ink-2); font: 600 13px/1 var(--font-sans); letter-spacing: 0; text-transform: none; opacity: 1; }
+html .app-shell .register-page.ds .selling-mode-row .selling-mode button:not(.selected):not(:disabled):hover { background: var(--surface); color: var(--ink); }
+html .app-shell .register-page.ds .selling-mode-row .selling-mode button.selected { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
+html .app-shell .register-page.ds .selling-mode-row .selling-mode button:disabled { color: var(--muted); cursor: not-allowed; }
+html .app-shell .register-page.ds .counter-shift { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--surface); color: var(--ink); font: 600 13px/1 var(--font-sans); white-space: nowrap; }
+html .app-shell .register-page.ds .counter-shift .status-dot { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--success); }
+html .app-shell .register-page.ds .counter-shift small { color: var(--muted); font: 500 12px/1 var(--font-sans); }
+html .app-shell .register-page.ds .counter-shift:hover { background: var(--surface-sunken); }
+
+/* ============ Notices, loading and failure ============ */
+html .app-shell .register-page.ds .notice { display: flex; gap: var(--space-3); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left-width: 1px; border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--ink-2); font: 500 13px/1.5 var(--font-sans); animation: none; }
+html .app-shell .register-page.ds .notice > svg { flex: none; margin-top: 1px; color: var(--ink-2); }
+html .app-shell .register-page.ds .notice.warning { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 25%, transparent); color: var(--warning); }
+html .app-shell .register-page.ds .notice.warning > svg { color: var(--warning); }
+html .app-shell .register-page.ds .notice.error { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 25%, transparent); color: var(--danger); }
+html .app-shell .register-page.ds .notice.error > svg { color: var(--danger); }
+html .app-shell .register-page.ds .notice.success { background: var(--success-soft); border-color: color-mix(in srgb, var(--success) 25%, transparent); color: var(--success); }
+html .app-shell .register-page.ds .notice.success > svg { color: var(--success); }
+html .app-shell .register-page.ds .catalog-state { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-12) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); text-align: center; color: var(--ink-2); }
+html .app-shell .register-page.ds .catalog-state strong { font: 600 16px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .register-page.ds .catalog-state p { margin: 0 0 var(--space-2); font-size: 14px; color: var(--muted); max-width: 48ch; }
+html .app-shell .register-page.ds .catalog-panel > .empty-state { padding: var(--space-12) var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+html .app-shell .register-page.ds .empty-state .empty-icon { display: none; }
+html .app-shell .register-page.ds .empty-state h3 { font: 600 16px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .register-page.ds .empty-state p { font-size: 14px; color: var(--muted); }
+
+/* ============ Product grid ============ */
+html .app-shell .register-page.ds .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--space-3); }
+html .app-shell .register-page.ds .product-card { position: relative; display: flex; flex-direction: column; padding: 0; text-align: left; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; box-shadow: none; transform: none; animation: none; cursor: pointer; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .product-card:not(:disabled):hover { transform: none; box-shadow: none; border-color: var(--line-control); }
+html .app-shell .register-page.ds .product-card:not(:disabled):active { transform: none; background: var(--surface-sunken); }
+html .app-shell .register-page.ds .product-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html .app-shell .register-page.ds .product-card.in-cart { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+html .app-shell .register-page.ds .product-card:disabled { cursor: not-allowed; }
+html .app-shell .register-page.ds .product-photo-wrap { position: relative; height: auto; aspect-ratio: 1 / 1; border-radius: 0; background: var(--surface-sunken); overflow: hidden; }
+html .app-shell .register-page.ds .product-photo-wrap .product-image { width: 100%; height: 100%; border-radius: 0; background: var(--surface-sunken); }
+html .app-shell .register-page.ds .product-photo-wrap img { width: 100%; height: 100%; object-fit: cover; transform: none; transition: none; }
+html .app-shell .register-page.ds .product-card:hover:not(:disabled) .product-image img { transform: none; }
+html .app-shell .register-page.ds .product-card.unavailable .product-photo-wrap img { filter: grayscale(1); opacity: .5; }
+html .app-shell .register-page.ds .in-cart-tag { position: absolute; top: var(--space-2); left: var(--space-2); right: auto; bottom: auto; z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); width: auto; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--ink); color: var(--surface); font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+html .app-shell .register-page.ds .sold-out-overlay { position: absolute; inset: auto 0 0 0; display: block; padding: var(--space-2) var(--space-3); background: rgb(255 255 255 / .92); color: var(--ink); font: 600 12px/1.3 var(--font-sans); letter-spacing: 0; text-align: left; }
+html .app-shell .register-page.ds .product-info { display: grid; gap: 2px; padding: 10px var(--space-3) var(--space-3); }
+html .app-shell .register-page.ds .product-info h3 { margin: 0; min-height: 0; font: 600 14px/1.35 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+html .app-shell .register-page.ds .product-category { display: none; font: 500 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+html .app-shell .register-page.ds .product-bottom { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+html .app-shell .register-page.ds .product-bottom strong { font: 700 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .register-page.ds .variant-tag { position: static; padding: 0; border-radius: 0; background: none; color: var(--muted); font: 500 12px/1.4 var(--font-sans); white-space: nowrap; }
+html .app-shell .register-page.ds .stock-caption { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 500 12px/1.4 var(--font-sans); color: var(--success); }
+html .app-shell .register-page.ds .stock-caption .status-dot { width: 6px; height: 6px; flex: none; border-radius: var(--radius-full); background: currentColor; }
+html .app-shell .register-page.ds .stock-caption.low { color: var(--warning); }
+html .app-shell .register-page.ds .stock-caption.unavailable { color: var(--muted); }
+html .app-shell .register-page.ds .image-credit, html .app-shell .register-page.ds .product-add { display: none; }
+/* List view: 56px rows. */
+html .app-shell .register-page.ds .product-grid.list-view { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+html .app-shell .register-page.ds .list-view .product-card { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--space-3); min-height: 64px; padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+html .app-shell .register-page.ds .list-view .product-card:last-child { border-bottom: 0; }
+html .app-shell .register-page.ds .list-view .product-card.in-cart { box-shadow: inset 3px 0 0 var(--ink); }
+html .app-shell .register-page.ds .list-view .product-photo-wrap { width: 56px; height: 56px; aspect-ratio: 1 / 1; border-radius: var(--radius-md); }
+html .app-shell .register-page.ds .list-view .in-cart-tag, html .app-shell .register-page.ds .list-view .sold-out-overlay { display: none; }
+html .app-shell .register-page.ds .list-view .product-info { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-4); row-gap: 2px; padding: 0; }
+html .app-shell .register-page.ds .list-view .product-info h3 { -webkit-line-clamp: 1; }
+html .app-shell .register-page.ds .list-view .product-category { display: block; grid-column: 1; }
+html .app-shell .register-page.ds .list-view .product-bottom { grid-column: 2; grid-row: 1; }
+html .app-shell .register-page.ds .list-view .stock-caption { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+html .app-shell .register-page.ds .catalog-footer { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-6); padding: 0; border: 0; color: var(--muted); font: 500 12px/1.5 var(--font-sans); }
+html .app-shell .register-page.ds .catalog-footer svg { flex: none; }
+html .app-shell .register-page.ds .catalog-footer button { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-md); margin-left: auto; padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--ink); font: 600 13px/1 var(--font-sans); white-space: nowrap; }
+html .app-shell .register-page.ds .catalog-footer button:hover { background: var(--surface-sunken); }
+
+/* ============ Current sale ============ */
+/* Full height beside the catalogue; the total and the charge button stay at
+   the bottom however many lines there are. The offset is the top bar, the
+   page padding above and below, and the demo strip when it is shown. */
+html .app-shell { --register-offset: calc(56px + var(--space-6) * 2); }
+html .app-shell:has(> .main-column > .demo-banner), html .app-shell:has(.demo-banner) { --register-offset: calc(56px + 49px + var(--space-6) * 2); }
+html .app-shell .register-page.ds .cart-panel { position: sticky; top: calc(56px + var(--space-6)); display: flex; flex-direction: column; height: calc(100dvh - var(--register-offset)); min-height: 440px; max-height: none; margin: 0; border: 1px solid var(--line); border-top-width: 1px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; overflow: hidden; }
+html .app-shell .register-page.ds .cart-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 56px; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); background: var(--surface); }
+html .app-shell .register-page.ds .cart-header h2 { min-width: 0; white-space: nowrap; display: flex; align-items: center; gap: var(--space-2); margin: 0; font: 600 18px/1.3 var(--font-sans); letter-spacing: 0; color: var(--ink); }
+html .app-shell .register-page.ds .cart-header h2 .count-pill { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .cart-items { flex: 1 1 0; min-height: 96px; padding: 0 var(--space-5); overflow-y: auto; overscroll-behavior: contain; }
+html .app-shell .register-page.ds .cart-items:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+html .app-shell .register-page.ds .cart-empty { display: grid; justify-items: center; align-content: center; gap: var(--space-1); height: 100%; min-height: 96px; padding: var(--space-6) var(--space-3); text-align: center; color: var(--muted); }
+html .app-shell .register-page.ds .cart-empty svg { margin-bottom: var(--space-1); color: var(--line-control); }
+html .app-shell .register-page.ds .cart-empty p { margin: 0; font: 600 14px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .register-page.ds .cart-empty span { font: 400 13px/1.5 var(--font-sans); }
+html .app-shell .register-page.ds .cart-item { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) 0; border-bottom: 1px solid var(--line); animation: ds-line-in var(--dur-slow) var(--ease); }
+html .app-shell .register-page.ds .cart-item:last-child { border-bottom: 0; }
+html .app-shell .register-page.ds .cart-item > .product-image { width: 48px; height: 48px; border-radius: var(--radius-md); background: var(--surface-sunken); }
+html .app-shell .register-page.ds .cart-item > .product-image .image-fallback { width: 22px; height: 22px; }
+html .app-shell .register-page.ds .cart-item-content { min-width: 0; display: grid; gap: var(--space-1); }
+html .app-shell .register-page.ds .cart-item-title { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+html .app-shell .register-page.ds .cart-item-title h3 { min-width: 0; margin: 0; font: 600 14px/1.35 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+html .app-shell .register-page.ds .cart-item-title strong { flex: none; font: 700 14px/1.35 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .register-page.ds .cart-item-content > p { margin: 0; font: 400 13px/1.4 var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+html .app-shell .register-page.ds .cart-item-content > p.cart-backorder { margin: 0; color: var(--warning); font-weight: 600; }
+html .app-shell .register-page.ds .cart-item-bottom { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
+html .app-shell .register-page.ds .quantity-control { display: inline-flex; align-items: center; gap: 0; padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+html .app-shell .register-page.ds .quantity-control button { display: inline-grid; place-items: center; width: var(--control-lg); height: 46px; border-radius: 0; color: var(--ink); transition: background-color var(--dur-fast) var(--ease); }
+html .app-shell .register-page.ds .quantity-control button:hover:not(:disabled) { background: var(--surface-sunken); }
+html .app-shell .register-page.ds .quantity-control button:active:not(:disabled) { background: var(--line); }
+html .app-shell .register-page.ds .quantity-control button:disabled { color: var(--line-control); cursor: not-allowed; }
+html .app-shell .register-page.ds .quantity-control span { min-width: 40px; text-align: center; font: 700 16px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .register-page.ds .cart-remove { display: inline-grid; place-items: center; width: var(--control-lg); height: var(--control-lg); border-radius: var(--radius-md); color: var(--muted); transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .cart-remove:hover { background: var(--danger-soft); color: var(--danger); }
+html .app-shell .register-page.ds .cart-bottom { position: static; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; padding: 0; border-top: 1px solid var(--line); background: var(--surface); }
+html .app-shell .register-page.ds .cart-bottom::before { display: none; }
+html .app-shell .register-page.ds .cart-details { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-2) var(--space-4) 0; }
+html .app-shell .register-page.ds .cart-details:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+html .app-shell .register-page.ds .cart-tools { display: flex; gap: var(--space-1); margin: 0; }
+html .app-shell .register-page.ds .cart-tools button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-md); height: var(--control-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-2); font: 600 13px/1 var(--font-sans); white-space: nowrap; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .cart-tools button:hover:not(:disabled) { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .cart-tools button[aria-expanded="true"] { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .cart-tools button:disabled { opacity: 1; color: var(--line-control); cursor: not-allowed; }
+html .app-shell .register-page.ds .sale-note { display: block; width: 100%; min-height: 72px; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 400 14px/1.5 var(--font-sans); resize: vertical; }
+html .app-shell .register-page.ds .sale-note::placeholder { color: var(--muted); }
+html .app-shell .register-page.ds .sale-note:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--ink); box-shadow: none; }
+html .app-shell .register-page.ds .total-disclaimer { margin: var(--space-2) 0 0; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .register-page.ds .cart-details .notice { margin: var(--space-2) 0 0; }
+html .app-shell .register-page.ds .cart-checkout { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-3); background: var(--surface); }
+html .app-shell .register-page.ds .grand-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; margin: 0; padding: 0 var(--space-1); }
+html .app-shell .register-page.ds .grand-total span { font: 600 14px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); white-space: nowrap; }
+html .app-shell .register-page.ds .grand-total small { font: 500 13px/1.3 var(--font-sans); color: var(--muted); }
+html .app-shell .register-page.ds .grand-total strong { font: 700 28px/1.15 var(--font-sans); letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; animation: none; }
+html .app-shell .register-page.ds .charge-button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; min-height: var(--control-xl); height: var(--control-xl); padding: 0 var(--space-5); border: 0; border-radius: var(--radius-md); background: var(--brand); color: var(--on-brand); box-shadow: none; transform: none; transition: background-color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .charge-button:hover:not(:disabled) { background: var(--brand-ink); }
+html .app-shell .register-page.ds .charge-button:active:not(:disabled) { background: var(--brand-ink); transform: none; }
+html .app-shell .register-page.ds .charge-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html .app-shell .register-page.ds .charge-button:disabled { background: var(--surface-sunken); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); cursor: not-allowed; }
+html .app-shell .register-page.ds .charge-button > span { display: inline-flex; align-items: center; gap: var(--space-2); font: 700 18px/1 var(--font-sans); white-space: nowrap; }
+html .app-shell .register-page.ds .charge-button > span svg { display: inline-block; }
+html .app-shell .register-page.ds .charge-button > strong { font: 700 18px/1 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+html .app-shell .register-page.ds .cart-secure { display: flex; align-items: center; justify-content: center; gap: var(--space-1); margin: 0; font: 500 12px/1.4 var(--font-sans); color: var(--muted); text-align: center; }
+html .app-shell .register-page.ds .cart-secure.reason { color: var(--ink-2); }
+html .app-shell .register-page.ds .cart-secure svg { flex: none; }
+
+/* workspace-redesign.css zooms the whole app to 1.1 from 1800px; viewport
+   units are not zoomed, so the cart height is scaled back to fit the screen. */
+@media (min-width: 1800px) {
+  html .app-shell .register-page.ds .cart-panel { height: calc(100dvh / 1.1 - var(--register-offset)); }
+}
+
+/* Phone and upright tablet: the sale is a sheet opened from the sale bar. */
+html .app-shell .register-page.ds .mobile-cart-bar { font-family: var(--font-sans); }
+
+@keyframes ds-line-in { from { background: var(--brand-soft); } to { background: transparent; } }
+@keyframes ds-dialog-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ds-sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ============ Dialogs on the system (Modal className includes `ds`) ============ */
+html body .modal-backdrop:has(> .modal.ds) { background: var(--scrim); backdrop-filter: none; animation: none; }
+html body .modal.ds { display: flex; flex-direction: column; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); border: 0; border-top: 0; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-overlay); animation: ds-dialog-in var(--dur-slow) var(--ease); overflow: hidden; }
+html body .modal.ds > .modal-header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--line); background: var(--surface); }
+html body .modal.ds > .modal-header h2 { margin: 0; font: 600 18px/1.3 var(--font-sans); letter-spacing: 0; color: var(--ink); }
+html body .modal.ds > .modal-header p { margin: var(--space-1) 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--muted); }
+html body .modal.ds > .modal-header .icon-button { flex: none; width: var(--control-md); height: var(--control-md); margin: -6px -8px 0 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-2); }
+html body .modal.ds > .modal-header .icon-button:hover:not(:disabled) { background: var(--surface-sunken); color: var(--ink); }
+html body .modal.ds .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-6); }
+html body .modal.ds .modal-footer { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--line); background: var(--surface); }
+html body .modal.ds .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-lg); height: var(--control-lg); padding: 0 var(--space-5); border-radius: var(--radius-md); font: 600 14px/1 var(--font-sans); letter-spacing: 0; box-shadow: none; transform: none; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+html body .modal.ds .button.primary { background: var(--brand); border: 1px solid var(--brand); color: var(--on-brand); }
+html body .modal.ds .button.primary:hover:not(:disabled) { background: var(--brand-ink); border-color: var(--brand-ink); }
+html body .modal.ds .button.secondary { background: var(--surface); border: 1px solid var(--line-control); color: var(--ink); }
+html body .modal.ds .button.secondary:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line-control); }
+html body .modal.ds .button.danger { background: var(--danger); border: 1px solid var(--danger); color: var(--on-brand); }
+html body .modal.ds .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 85%, var(--ink)); }
+html body .modal.ds .button:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+html body .modal.ds .button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html body .modal.ds .field-label { display: block; margin: 0 0 var(--space-2); font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+html body .modal.ds .field-hint { margin: var(--space-2) 0 0; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html body .modal.ds .input { width: 100%; min-height: var(--control-lg); height: var(--control-lg); padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 400 16px/1.4 var(--font-sans); box-shadow: none; }
+html body .modal.ds .input::placeholder { color: var(--muted); opacity: 1; }
+html body .modal.ds .input:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--ink); box-shadow: none; }
+html body .modal.ds select { min-height: var(--control-lg); height: var(--control-lg); padding: 0 var(--space-8) 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background-color: var(--surface); color: var(--ink); font: 500 14px/1 var(--font-sans); }
+html body .modal.ds select:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+html body .modal.ds .notice { display: flex; gap: var(--space-3); align-items: flex-start; margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left-width: 1px; border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--ink-2); font: 500 13px/1.5 var(--font-sans); animation: none; }
+html body .modal.ds .notice > svg { flex: none; margin-top: 1px; color: var(--ink-2); }
+html body .modal.ds .notice.warning { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 25%, transparent); color: var(--warning); }
+html body .modal.ds .notice.warning > svg { color: var(--warning); }
+html body .modal.ds .notice.error { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 25%, transparent); color: var(--danger); }
+html body .modal.ds .notice.error > svg { color: var(--danger); }
+html body .modal.ds .text-button { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+html body .modal.ds .quantity-control { display: inline-flex; align-items: center; border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+html body .modal.ds .quantity-control button { display: inline-grid; place-items: center; width: var(--control-lg); height: 46px; border-radius: 0; color: var(--ink); }
+html body .modal.ds .quantity-control button:hover:not(:disabled) { background: var(--surface-sunken); }
+html body .modal.ds .quantity-control button:disabled { color: var(--line-control); cursor: not-allowed; }
+html body .modal.ds .quantity-control span { min-width: 44px; text-align: center; font: 700 16px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+
+/* Confirmation */
+html body .modal.ds.confirm-dialog { width: min(440px, calc(100vw - 32px)); }
+html body .modal.ds.confirm-dialog .modal-body p { margin: 0; font: 400 14px/1.6 var(--font-sans); color: var(--ink-2); }
+
+/* Option picker */
+html body .modal.ds.variant-modal > .variant-product { flex: none; display: flex; align-items: center; gap: var(--space-4); padding: var(--space-5) var(--space-6) 0; }
+html body .modal.ds.variant-modal > .variant-product .product-image { width: 64px; height: 64px; flex: none; border-radius: var(--radius-md); background: var(--surface-sunken); }
+html body .modal.ds.variant-modal > .variant-product > div { display: grid; gap: 2px; min-width: 0; }
+html body .modal.ds.variant-modal > .variant-product h3 { margin: 0; font: 600 16px/1.35 var(--font-sans); letter-spacing: 0; color: var(--ink); }
+html body .modal.ds.variant-modal > .variant-product span { font: 500 12px/1.4 var(--font-sans); color: var(--muted); }
+html body .modal.ds.variant-modal > .variant-product strong { font: 700 16px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html body .modal.ds.variant-modal .modal-body { padding-top: var(--space-5); }
+html body .modal.ds.variant-modal .size-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--space-2); }
+html body .modal.ds.variant-modal .size-options button { position: relative; display: grid; align-content: center; justify-items: start; gap: 2px; min-height: 64px; padding: var(--space-3) var(--space-8) var(--space-3) var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); text-align: left; transform: none; animation: none; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+html body .modal.ds.variant-modal .size-options button:hover:not(:disabled) { background: var(--surface-sunken); transform: none; }
+html body .modal.ds.variant-modal .size-options button strong { font: 700 16px/1.25 var(--font-sans); color: var(--ink); }
+html body .modal.ds.variant-modal .size-options button span { font: 500 12px/1.35 var(--font-sans); color: var(--muted); text-align: left; }
+html body .modal.ds.variant-modal .size-options button.selected { border-color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink); }
+html body .modal.ds.variant-modal .size-options button.selected strong { color: var(--ink); }
+html body .modal.ds.variant-modal .size-options button.selected span { color: var(--ink-2); }
+html body .modal.ds.variant-modal .size-options button.selected svg { position: absolute; top: var(--space-2); right: var(--space-2); color: var(--ink); }
+html body .modal.ds.variant-modal .size-options button:disabled { opacity: 1; background: var(--surface-sunken); border-color: var(--line); text-decoration: none; cursor: not-allowed; }
+html body .modal.ds.variant-modal .size-options button:disabled strong { color: var(--muted); text-decoration: line-through; }
+html body .modal.ds.variant-modal .variant-quantity { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--line); font: 600 14px/1 var(--font-sans); color: var(--ink); }
+html body .modal.ds.variant-modal .modal-footer .button.primary { min-width: 200px; }
+
+/* Scanner */
+html body .modal.ds.scanner-modal { width: min(480px, calc(100vw - 32px)); }
+html body .modal.ds.scanner-modal .scan-field { position: relative; display: flex; align-items: center; }
+html body .modal.ds.scanner-modal .scan-field svg { position: absolute; left: var(--space-3); color: var(--muted); pointer-events: none; }
+html body .modal.ds.scanner-modal .scan-field .input { padding-left: 44px; }
+
+/* Held sales */
+html body .modal.ds.held-modal .modal-body { padding: var(--space-2) var(--space-6) var(--space-4); }
+html body .modal.ds.held-modal .held-list { list-style: none; margin: 0; padding: 0; }
+html body .modal.ds.held-modal .held-sale { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+html body .modal.ds.held-modal .held-sale:last-child { border-bottom: 0; }
+html body .modal.ds.held-modal .held-sale > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+html body .modal.ds.held-modal .held-sale strong { font: 600 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html body .modal.ds.held-modal .held-sale p { margin: 0; font: 400 13px/1.4 var(--font-sans); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html body .modal.ds.held-modal .held-sale small { font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
+html body .modal.ds.held-modal .held-sale .icon-button { width: var(--control-lg); height: var(--control-lg); flex: none; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted); }
+html body .modal.ds.held-modal .held-sale .icon-button:hover { background: var(--danger-soft); color: var(--danger); }
+html body .modal.ds.held-modal .empty-state { padding: var(--space-8) var(--space-4); text-align: center; }
+html body .modal.ds.held-modal .empty-state .empty-icon { display: none; }
+html body .modal.ds.held-modal .empty-state h3 { font: 600 16px/1.4 var(--font-sans); color: var(--ink); }
+html body .modal.ds.held-modal .empty-state p { font: 400 14px/1.5 var(--font-sans); color: var(--muted); }
+
+/* ============ Payment ============ */
+html body .modal.ds.checkout-modal { width: min(600px, calc(100vw - 32px)); }
+html body .modal.ds.checkout-modal .modal-body { padding: var(--space-5) var(--space-6); }
+html body .modal.ds.checkout-modal .modal-body > .notice { margin-top: var(--space-3); padding: var(--space-2) var(--space-3); }
+html body .modal.ds.checkout-modal .amount-due { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0 0 var(--space-4); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
+html body .modal.ds.checkout-modal .amount-due > * { justify-self: start; text-align: left; }
+html body .modal.ds.checkout-modal .amount-due > strong { justify-self: end; }
+html body .modal.ds.checkout-modal .amount-due small { grid-column: 1 / -1; }
+html body .modal.ds.checkout-modal .amount-due span { font: 600 13px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+html body .modal.ds.checkout-modal .amount-due strong { margin: 0; font: 700 36px/1.1 var(--font-sans); letter-spacing: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+html body .modal.ds.checkout-modal .amount-due small { margin: 0; font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
+html body .modal.ds.checkout-modal .payment-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0 0 var(--space-4); }
+html body .modal.ds.checkout-modal .payment-options.single-method { grid-template-columns: minmax(0, 200px); }
+html body .modal.ds.checkout-modal .payment-options button { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: var(--control-lg); padding: 0 var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-2); box-shadow: none; transform: none; animation: none; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+html body .modal.ds.checkout-modal .payment-options button:hover:not(:disabled) { background: var(--surface-sunken); transform: none; }
+html body .modal.ds.checkout-modal .payment-options button strong { font: 600 14px/1 var(--font-sans); color: inherit; }
+html body .modal.ds.checkout-modal .payment-options button.selected { border-color: var(--ink); background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+html body .modal.ds.checkout-modal .payment-options .option-check { position: static; margin-left: auto; color: var(--ink); }
+html body .modal.ds.checkout-modal .money-field { position: relative; display: flex; align-items: center; }
+html body .modal.ds.checkout-modal .money-field > span { position: absolute; left: var(--space-4); font: 600 16px/1 var(--font-sans); color: var(--muted); pointer-events: none; }
+html body .modal.ds.checkout-modal .money-input { height: var(--control-xl); min-height: var(--control-xl); padding: 0 var(--space-4) 0 60px; border-radius: var(--radius-md); border: 1px solid var(--line-control); font: 700 28px/1 var(--font-sans); font-variant-numeric: tabular-nums; text-align: right; }
+html body .modal.ds.checkout-modal .money-field.invalid .money-input { border-color: var(--danger); }
+html body .modal.ds.checkout-modal .money-input::-webkit-outer-spin-button, html body .modal.ds.checkout-modal .money-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+html body .modal.ds.checkout-modal .money-input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+html body .modal.ds.checkout-modal .quick-cash { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin: var(--space-2) 0 0; }
+html body .modal.ds.checkout-modal .quick-cash button { min-height: var(--control-lg); padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+html body .modal.ds.checkout-modal .quick-cash button:hover:not(:disabled) { background: var(--surface-sunken); border-color: var(--line-control); }
+html body .modal.ds.checkout-modal .quick-cash button.selected { border-color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+html body .modal.ds.checkout-modal .change-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin: var(--space-3) 0 0; padding: var(--space-2) var(--space-4); border-radius: var(--radius-lg); background: var(--success-soft); }
+html body .modal.ds.checkout-modal .change-row span { font: 600 14px/1.3 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--success); }
+html body .modal.ds.checkout-modal .change-row strong { font: 700 36px/1.1 var(--font-sans); letter-spacing: 0; color: var(--success); font-variant-numeric: tabular-nums; }
+html body .modal.ds.checkout-modal .change-row.empty { background: var(--surface-sunken); }
+html body .modal.ds.checkout-modal .change-row.empty span, html body .modal.ds.checkout-modal .change-row.empty strong { color: var(--muted); }
+html body .modal.ds.checkout-modal .change-row.short { background: var(--danger-soft); }
+html body .modal.ds.checkout-modal .change-row.short span, html body .modal.ds.checkout-modal .change-row.short strong { color: var(--danger); }
+html body .modal.ds.checkout-modal .payment-confirm { display: flex; align-items: flex-start; gap: var(--space-3); min-height: var(--control-lg); margin: var(--space-3) 0 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); font: 500 14px/1.45 var(--font-sans); color: var(--ink); cursor: pointer; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+html body .modal.ds.checkout-modal .payment-confirm:hover { background: var(--surface-sunken); }
+html body .modal.ds.checkout-modal .payment-confirm:has(input:checked) { border-color: var(--success); background: var(--success-soft); }
+html body .modal.ds.checkout-modal .payment-confirm input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--success); }
+html body .modal.ds.checkout-modal .modal-footer .button.primary { min-height: var(--control-xl); height: var(--control-xl); padding: 0 var(--space-6); font-size: 16px; font-weight: 700; }
+html body .modal.ds.checkout-modal .modal-footer .button.secondary { min-height: var(--control-xl); height: var(--control-xl); }
+html body .modal.ds.checkout-modal .wholesale-payment-quote { margin: 0 0 var(--space-4); }
+html body .modal.ds.checkout-modal .modal-footer { flex-wrap: wrap; }
+html body .modal.ds.checkout-modal .pay-reason { flex: 1 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin: 0; font: 500 13px/1.4 var(--font-sans); color: var(--ink-2); }
+html body .modal.ds.checkout-modal .pay-reason svg { flex: none; color: var(--muted); }
+
+/* ============ Receipt ============ */
+html body .modal.ds.receipt-dialog { width: min(560px, calc(100vw - 32px)); }
+html body .modal.ds.receipt-dialog .receipt-success { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 0; border-radius: var(--radius-lg); background: var(--success-soft); color: var(--success); }
+html body .modal.ds.receipt-dialog .receipt-success > svg { flex: none; margin-top: 1px; }
+html body .modal.ds.receipt-dialog .receipt-success h3 { margin: 0; font: 600 16px/1.4 var(--font-sans); letter-spacing: 0; color: var(--success); }
+html body .modal.ds.receipt-dialog .receipt-success p { margin: 2px 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--ink-2); }
+html body .modal.ds.receipt-dialog .receipt-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); margin: 0 0 var(--space-4); }
+html body .modal.ds.receipt-dialog .receipt-controls { display: flex; align-items: center; gap: var(--space-3); margin: 0; padding: 0; border: 0; background: none; }
+html body .modal.ds.receipt-dialog .receipt-controls label { font: 600 13px/1.4 var(--font-sans); color: var(--ink); white-space: nowrap; }
+html body .modal.ds.receipt-dialog .receipt-auto-print { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; padding: 0; border: 0; background: none; font: 500 13px/1.4 var(--font-sans); color: var(--ink); cursor: pointer; flex: 1 1 240px; }
+html body .modal.ds.receipt-dialog .receipt-auto-print input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--ink); }
+html body .modal.ds.receipt-dialog .receipt-auto-print small { display: block; margin-top: 2px; font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
+html body .modal.ds.receipt-dialog .receipt-body { background: var(--surface-sunken); }
+html body .modal.ds.receipt-dialog .receipt-body .receipt-paper { font-family: var(--font-sans); border: 1px solid var(--line); box-shadow: none; }
+html body .modal.ds.receipt-dialog .field-hint.center { display: flex; align-items: center; justify-content: center; gap: var(--space-1); text-align: center; }
+
+/* ============ Responsive ============ */
+@media (max-width: 1080px) {
+  html .app-shell .main-content.register-main { padding: var(--space-5) var(--space-5) var(--space-6); }
+  html .app-shell .register-page.ds .register-layout { gap: var(--space-5); }
+  html .app-shell { --register-offset: calc(56px + var(--space-5) + var(--space-6)); }
+  html .app-shell:has(.demo-banner) { --register-offset: calc(56px + 49px + var(--space-5) + var(--space-6)); }
+  html .app-shell .register-page.ds .cart-panel { top: calc(56px + var(--space-5)); }
+  html .app-shell .register-page.ds .catalog-filter-row { flex-wrap: wrap; }
+  html .app-shell .register-page.ds .category-tabs { flex-basis: 100%; }
+  html .app-shell .register-page.ds .catalog-meta { flex: 1 1 auto; justify-content: space-between; }
+}
+/* The counter keeps the cart docked down to 821px (a 1024px tablet held
+   sideways still sells with both columns); below that the sale is a sheet. */
+@media (max-width: 1180px) and (min-width: 821px) {
+  html .app-shell .register-page.ds .scanner-button kbd { display: none; }
+}
+@media (max-width: 820px) {
+  html .app-shell .register-page.ds .register-layout { grid-template-columns: minmax(0, 1fr); }
+  html .app-shell .register-page.ds .cart-panel { display: none; position: fixed; inset: 0 0 0 auto; top: 0; width: min(440px, 100%); height: 100dvh; min-height: 0; z-index: 70; border: 0; border-radius: 0; box-shadow: var(--shadow-overlay); }
+  html .app-shell .register-page.ds .cart-panel.mobile-open { display: flex; animation: ds-sheet-in var(--dur-slow) var(--ease); }
+  html .app-shell .register-page.ds .cart-header .mobile-only { display: inline-grid; flex: none; border: 0; }
+  html .app-shell .register-page.ds .cart-header .held-button { margin-left: auto; }
+  html .app-shell .register-page.ds .cart-header { padding-left: var(--space-4); gap: var(--space-2); }
+  html .app-shell .register-page.ds .cart-checkout { padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  html .app-shell .register-page.ds .mobile-cart-bar { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-xl); padding: 0 var(--space-5); border: 0; border-radius: var(--radius-md); background: var(--brand); color: var(--on-brand); box-shadow: var(--shadow-popover); font: 600 16px/1 var(--font-sans); }
+  html .app-shell .register-page.ds .mobile-cart-bar:hover { background: var(--brand-ink); }
+  html .app-shell .register-page.ds .mobile-cart-bar > span { flex: 1; text-align: left; }
+  html .app-shell .register-page.ds .mobile-cart-bar > strong { font: 700 18px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+}
+@media (max-width: 640px) {
+  html .app-shell .main-content.register-main { padding-top: var(--space-4); padding-inline: var(--space-4); }
+  html .app-shell .register-page.ds .catalog-search-row { flex-wrap: wrap; }
+  html .app-shell .register-page.ds .catalog-search-row .search-field { flex: 1 1 100%; order: -1; }
+  html .app-shell .register-page.ds .scanner-button { order: 0; }
+  html .app-shell .register-page.ds .view-switch { order: 2; margin-left: auto; }
+  html .app-shell .register-page.ds .catalog-search-row > .icon-button { order: 3; }
+  html .app-shell .register-page.ds .scanner-button kbd { display: none; }
+  html .app-shell .register-page.ds .scanner-button span { display: inline; }
+  html .app-shell .register-page.ds .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  html .app-shell .register-page.ds .product-info { padding: var(--space-2) var(--space-3) var(--space-3); }
+  html .app-shell .register-page.ds .catalog-footer { flex-wrap: wrap; }
+  html .app-shell .register-page.ds .catalog-footer button { margin-left: 0; }
+  /* Dialogs become bottom sheets with the footer pinned. */
+  html body .modal-backdrop:has(> .modal.ds) { align-items: flex-end; padding: 0; }
+  html body .modal.ds { width: 100%; max-width: none; max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; animation: ds-sheet-in var(--dur-slow) var(--ease); }
+  html body .modal.ds > .modal-header { padding: var(--space-4) var(--space-4) var(--space-3); }
+  html body .modal.ds .modal-body, html body .modal.ds.checkout-modal .modal-body { padding: var(--space-4); }
+  html body .modal.ds.variant-modal > .variant-product { padding: var(--space-4) var(--space-4) 0; }
+  html body .modal.ds .modal-footer { padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  html body .modal.ds .modal-footer .button { flex: 1 1 0; padding: 0 var(--space-3); }
+  html body .modal.ds.variant-modal .modal-footer .button.primary { flex: 2 1 0; min-width: 0; }
+  html body .modal.ds.checkout-modal .modal-footer { flex-direction: column-reverse; align-items: stretch; }
+  html body .modal.ds.checkout-modal .modal-footer .button { width: 100%; flex: none; }
+  html body .modal.ds.checkout-modal .pay-reason { margin: 0; justify-content: center; order: 1; }
+  html body .modal.ds.checkout-modal .amount-due strong { font-size: 28px; }
+  html body .modal.ds.checkout-modal .payment-options button { justify-content: center; padding: 0 var(--space-2); }
+  html body .modal.ds.checkout-modal .payment-options .option-check { display: none; }
+  html body .modal.ds.checkout-modal .quick-cash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .modal.ds.checkout-modal .change-row strong { font-size: 28px; }
+  html body .modal.ds.held-modal .modal-body { padding: var(--space-1) var(--space-4) var(--space-3); }
+  html body .modal.ds.held-modal .held-sale { flex-wrap: wrap; }
+}
+@media (pointer: coarse) {
+  html .app-shell .register-page.ds .category-tabs button, html .app-shell .register-page.ds .cart-tools button, html .app-shell .register-page.ds .check-label { min-height: var(--control-lg); height: var(--control-lg); }
+  html .app-shell .register-page.ds .selling-mode-row .selling-mode button { min-height: 42px; height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html .app-shell .register-page.ds .cart-item, html body .modal.ds, html .app-shell .register-page.ds .cart-panel.mobile-open { animation: none; }
+}
+@media (max-width: 380px) {
+  html .app-shell .register-page.ds .cart-header .held-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html .app-shell .register-page.ds .cart-header .held-button { min-width: var(--control-lg); min-height: var(--control-lg); height: var(--control-lg); }
+}

@@ -255,7 +255,7 @@
       "refersTo": "button-secondary",
       "description": "Register category filter; selected uses Rosé Wash.",
       "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">All <span>10</span></button><button class=\"ds-chip\" aria-pressed=\"false\">Dresses <span>4</span></button></div>",
-      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;background:#fff;border:1px solid #8C858A;border-radius:6px;font:600 13px/1 Manrope,system-ui,sans-serif;color:#1C1A1C;cursor:pointer}.ds-chip span{color:#6B656B;font-variant-numeric:tabular-nums}.ds-chip[aria-pressed=true]{background:#FCE9F3;border-color:#B31365;color:#B31365}.ds-chip:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:#fff;border:1px solid #8C858A;border-radius:6px;font:600 13px/1 Manrope,system-ui,sans-serif;color:#1C1A1C;cursor:pointer}.ds-chip span{color:#6B656B;font-variant-numeric:tabular-nums}.ds-chip[aria-pressed=true]{background:#FCE9F3;border-color:#B31365;color:#B31365}.ds-chip:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
     }
   ],
   "narrative": {
@@ -323,7 +323,7 @@
       "Don't add shadows, lifts, stagger or entrance animations, or backdrop blur.",
       "Don't put magenta on figures, headings or decoration, or tint the page ground pink.",
       "Don't nest panels, or add coloured side/top stripes to cards, notices or dialogs.",
-      "Don't pre-select a size, quantity or payment method, or use a placeholder that looks like an entered value.",
+      "Don't pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method (live mode is cash-only).",
       "Don't use window.confirm/alert.",
       "Don't introduce a colour, radius, font or spacing value that is not in this file."
     ]

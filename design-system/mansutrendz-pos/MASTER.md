@@ -260,7 +260,7 @@ A panel exists only to group a set of controls or a table. Never a panel inside 
 - Hint below the field; error replaces the hint, in danger colour with an icon, tied by `aria-describedby`.
 - Money inputs: right-aligned, tabular, `inputmode="decimal"`, GH₵ prefix inside the field.
 - Required fields marked "Required" in the label; optional ones are the default.
-- Native `<select>` styled to the same height/border; chips (40px, 48px on counter surfaces and touch; 8px apart) for ≤5 mutually exclusive filters or horizontally scrolling categories.
+- Native `<select>` styled to the same height/border; chips (40px, 48px on counter surfaces and touch; 8px apart; selected = Rosé Wash fill with a `--brand-ink` border and text) for ≤5 mutually exclusive filters or horizontally scrolling categories.
 - Enter submits the form when it is valid. Validation runs on blur and on submit, not on every keystroke.
 
 ### Status badge
@@ -310,10 +310,13 @@ Bottom-centre on desktop, above any bottom bar on phones; ink background, white 
 ### Register (counter)
 
 - Two columns: catalogue (flex) + cart (380px; 420px ≥1600px). Cart is full height with the total and charge button pinned at the bottom.
-- Above the catalogue: one row = search (flex, 48px) + scan button + view toggle. Category chips on the next row, scrolling horizontally. No page title row (breadcrumb shows "Point of sale").
-- Product grid: `repeat(auto-fill, minmax(176px, 1fr))`, 1:1 thumbnails, name 14px/600 (2 lines max), price 14px/700 tabular, stock caption 12px. At 1366×768 at least two full rows are visible. List view: 56px rows.
-- Cart line: name, size, quantity stepper (48px targets), line total right-aligned; remove in an overflow menu or swipe, with Undo toast.
-- The amount due is shown once, large (`--text-figure-lg`), at every viewport height.
+- Above the catalogue: one row = search (flex, 48px) + scan button (F2) + view toggle + refresh. Category chips on the next row, scrolling horizontally, with "In stock only", the shift chip and the selling-mode switch at its end. No visible page title row (breadcrumb shows "Point of sale"; the h1 is visually hidden).
+- Product grid: `repeat(auto-fill, minmax(156px, 1fr))` (four columns at 1366, three at 1280), 1:1 thumbnails, name 14px/600 (2 lines max), price 14px/700 tabular, stock caption 12px. At 1366×768 two full rows are visible when no notice strip is shown; the demo strip costs most of the second row. List view: 56px rows.
+- Cart header: "Current sale" + item count, and the "Held sales" button (with count) at its right. On phones under 380px the button shows only its icon and count; the label stays for screen readers.
+- Cart line: name and line total on the first row; option and unit price below; quantity stepper (48px targets) and a separate visible remove icon button. No overflow menu or swipe: one remove action is not worth hiding. There is no Undo toast yet; Clear sale and Discard held sale ask first in an in-app confirm dialog.
+- The amount due is shown once, large (`--text-figure-lg`), at every viewport height. A disabled charge or payment button carries its one-line reason beneath or beside it.
+- Option picker: no option is preselected unless exactly one can be sold; the primary reads "Choose a size" until a choice is made. Sizes are ordered XXXS→5XL, then numerically.
+- Payment: amount due on one row (label left, figure right); method buttons as 48px rows; **Cash stays preselected**, an accepted exception to the no-preselection rule, because live mode is cash-only and it is the counter's default. Cash received is a 56px right-aligned field with a GH₵ prefix and up to four quick-cash amounts; change due (or "Short by") is announced live; Enter pays when the payment is valid.
 
 ### Dashboard patterns
 
@@ -335,7 +338,7 @@ Bottom-centre on desktop, above any bottom bar on phones; ink background, white 
 | Breakpoint | Width | Changes |
 |---|---|---|
 | Phone | ≤640px | Bottom tab bar; tables → stacked records; dialogs → bottom sheets; page padding 16px; page title 20px; register cart → full-screen sheet opened from a sale bar (magenta, total + "View sale") |
-| Tablet | 641–1080px | Drawer navigation; tables scroll inside their panel with sticky first column; register cart → sheet from a sale bar (same component, same colour as phone) |
+| Tablet | 641–1080px | Drawer navigation; tables scroll inside their panel with sticky first column; register cart stays docked as the second column down to 821px, and becomes a sheet from a sale bar (same component, same colour as phone) at ≤820px |
 | Counter / laptop | 1081–1599px | Full shell; register two-column; primary design target **1366×768** |
 | Large | ≥1600px | Wider cart (420px); content does not scale fonts up; extra width goes to more grid columns/table space |
 

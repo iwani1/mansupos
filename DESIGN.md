@@ -193,9 +193,10 @@ components:
 > file is corrected. Change MASTER.md first, then this file, in the same commit. Page-specific rules
 > live in `design-system/mansutrendz-pos/pages/` and override both for that page only.
 >
-> **Implementation status:** the direction is approved and **partly built**. The app shell and every
-> page header now use it (`src/tokens.css`, `src/shell.css`); page bodies, the register and dialogs
-> still follow the earlier stacked themes. See [Implementation status](#implementation-status) at the
+> **Implementation status:** the direction is approved and **partly built**. The app shell, every
+> page header, the point of sale and its dialogs (option picker, scanner, held sales, confirm,
+> payment, receipt) now use it (`src/tokens.css`, `src/shell.css`, `src/register.css`); the other
+> page bodies and dialogs still follow the earlier stacked themes. See [Implementation status](#implementation-status) at the
 > end. New code uses the tokens in this file, never the legacy values.
 
 ## Overview
@@ -276,7 +277,7 @@ A near-neutral, very slightly warm palette with one saturated brand accent and t
 
 **App shell.** A 240px white sidebar (collapsible to a 64px icon rail) with role-filtered, collapsible groups; a 56px top bar with breadcrumb, command search (Ctrl K), status chip, alerts and account; content on the canvas with 24px page padding (16px on phones). Page header = h1 + optional one-line description on the left, page actions on the right. Every page has its own URL. The sidebar runs brand row → store row → a quiet secondary "Open register" button → grouped directory → Help and account. Alerts and account open as popovers; Escape returns focus to the trigger; "Refresh app" sits in the account menu because a reload clears an unsaved cart.
 
-**Register.** Catalogue (flexible) + cart (380px; 420px at ≥1600px). One toolbar row (search, scan, view toggle), category chips below, then a product grid of `auto-fill, minmax(176px, 1fr)` with square thumbnails, which gives at least two full rows at 1366×768. The cart is full height with the total and the charge button pinned at the bottom; the total is visible at every viewport height.
+**Register.** Catalogue (flexible) + cart (380px; 420px at ≥1600px). One toolbar row (search, scan with F2, view toggle, refresh), category chips below with the stock filter, shift chip and selling mode at their end, then a product grid of `auto-fill, minmax(156px, 1fr)` with square thumbnails: four columns at 1366, and two full rows at 1366×768 when no notice strip is shown (the demo strip takes most of the second). The cart is full height with the total and the charge button pinned at the bottom; the total is visible at every viewport height.
 
 **Back office.** Page header → toolbar (search, filters, count) → optional KPI strip (≤4 linked figures) → table or workspace → detail panel or dialog. Tables use the full width; forms and settings cap at 760px.
 
@@ -287,7 +288,7 @@ A near-neutral, very slightly warm palette with one saturated brand accent and t
 | Range | Behaviour |
 |---|---|
 | ≤640px (phone) | Bottom tab bar (max 5, role-dependent, 12px labels); tables become stacked records; dialogs become bottom sheets; register cart opens as a full-screen sheet from a magenta sale bar; content and toasts padded above the bars |
-| 641–1080px (tablet) | Drawer navigation; tables scroll inside their panel with a sticky first column and an edge fade; register cart opens as a sheet from the same sale bar |
+| 641–1080px (tablet) | Drawer navigation; tables scroll inside their panel with a sticky first column and an edge fade; the register cart stays docked down to 821px and opens as a sheet from the same sale bar at ≤820px |
 | 1081–1599px (counter, laptop) | Full shell, two-column register. **Primary target: 1366×768** |
 | ≥1600px | Wider cart; fonts do not scale up; extra width becomes more columns and rows |
 
@@ -362,7 +363,7 @@ Pill, 24px, 12px/600, soft background with strong text in the state colour and a
 Standing facts (demo, read-only) use one quiet line on Ledger Grey with an info icon. Amber and red notices appear only for abnormal states, beside what they affect, with an action. Never more than one notice above page content.
 
 ### Dialogs (`Modal`)
-8px corners, white, overlay shadow over the scrim; header / body (24px padding) / footer with the primary action on the right. A modal stack: Escape closes only the top dialog, focus is trapped and returned, and the background is inert. In-app confirmations only. Phones get bottom sheets.
+8px corners, white, overlay shadow over the scrim; header / body (24px padding) / footer with the primary action on the right. A modal stack: Escape closes only the top dialog, focus is trapped and returned, and the background is inert (not yet built: the background is covered by the scrim but not marked `inert`). In-app confirmations only (`ConfirmDialog`: Cancel + a filled danger action; `window.confirm` remains on screens not yet migrated). Phones get bottom sheets. A disabled primary action shows its one-line reason in the footer.
 
 ### Toast (`Toast`)
 Ink background, white 14px text, optional Undo; bottom centre, above any bottom bar; 4s, paused on hover or focus; `role="status"`.
@@ -373,7 +374,7 @@ Ink background, white 14px text, optional Undo; bottom centre, above any bottom 
 - **Phone tab bar:** 64px plus safe area, ≤5 items, 22px icon + 12px/600 label, active Deep Rosé.
 
 ### Charge bar and cart (signature)
-The register's cart is the one place type gets large: the amount due in Figure L, the charge button in magenta at 56px, change due in Figure XL in the payment dialog. Cart lines use 48px quantity steppers; removal sits in an overflow menu with an Undo toast. On tablet and phone the same magenta sale bar ("View sale · 3 items · GH₵1,248.00") opens the cart sheet.
+The register's cart is the one place type gets large: the amount due in Figure L, the charge button in magenta at 56px, change due in Figure XL in the payment dialog. Cart lines use 48px quantity steppers and a separate visible remove icon button (one action is not worth an overflow menu; an Undo toast is not built yet, so Clear sale confirms first). "Held sales" sits in the cart header. The charge button's disabled reason sits beneath it on one line. In the payment dialog Cash is preselected (live mode is cash-only); cash received is a 56px right-aligned field with a GH₵ prefix, up to four quick-cash amounts, and change due or "Short by" announced live. The option picker preselects nothing unless only one option can be sold, and orders sizes XXXS→5XL. At ≤820px the same magenta sale bar ("View sale · 3 items") opens the cart sheet.
 
 ### Motion
 Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour, 180ms dialog/sheet/toast enter, 120ms exit, animating only opacity and transform. A newly added cart line gets a brief Rosé Wash fade. There are no entrance, stagger, scroll, hover-lift, scale or blur effects. Reduced motion keeps only a ≤100ms opacity change.
@@ -396,13 +397,13 @@ Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour,
 - **Don't** add shadows, lifts, stagger or entrance animations, or backdrop blur.
 - **Don't** put magenta on figures, headings or decoration, or tint the page ground pink.
 - **Don't** nest panels, or add coloured side/top stripes to cards, notices or dialogs.
-- **Don't** pre-select a size, quantity or payment method, or use a placeholder that looks like an entered value.
+- **Don't** pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method, because live mode is cash-only.
 - **Don't** use `window.confirm`/`alert`.
 - **Don't** introduce a colour, radius, font or spacing value that is not in this file.
 
 ## Implementation status
 
-**Built and conforming (4 Dec 2026): the app shell and page headers.** `src/tokens.css` (imported first) holds exactly the frontmatter tokens. Eight token names (`brand`, `brand-ink`, `brand-soft`, `surface`, `ink`, `muted`, `line`, `danger`) still carry legacy values in the older sheets, so their new values apply only inside elements with the `ds` class. A region migrates by adding `ds` and moving its rules onto the tokens. Opted in so far: sidebar and drawer, top bar with the alerts and account popovers, page switcher (Ctrl K), demo and read-only strip, footer, phone tab bar, and `PageHeading` (eyebrows and page icons are no longer rendered). The styling lives in `src/shell.css`, imported last. The detector reports 0 findings on the shell files; `test:a11y`, `test:design`, `test:browser` and the unit tests pass on an isolated demo. Structure for the sidebar and the alerts popover was adapted from two 21st.dev references (wensity/sidebar, navedux/illos-notifications-popover), rebuilt in plain React with no new dependencies. Everything below still describes the page bodies, the register and the dialogs.
+**Built and conforming (4 Dec 2026): the app shell and page headers.** `src/tokens.css` (imported first) holds exactly the frontmatter tokens. Eight token names (`brand`, `brand-ink`, `brand-soft`, `surface`, `ink`, `muted`, `line`, `danger`) still carry legacy values in the older sheets, so their new values apply only inside elements with the `ds` class. A region migrates by adding `ds` and moving its rules onto the tokens. Opted in so far: sidebar and drawer, top bar with the alerts and account popovers, page switcher (Ctrl K), demo and read-only strip, footer, phone tab bar, and `PageHeading` (eyebrows and page icons are no longer rendered). The styling lives in `src/shell.css`, imported last. The detector reports 0 findings on the shell files; `test:a11y`, `test:design`, `test:browser` and the unit tests pass on an isolated demo. Structure for the sidebar and the alerts popover was adapted from two 21st.dev references (wensity/sidebar, navedux/illos-notifications-popover), rebuilt in plain React with no new dependencies. **Built and conforming (4 Dec 2026): the point of sale and payment.** The register page and its dialogs (option picker, scanner, held sales, `ConfirmDialog`, payment, receipt) carry `ds`; their styling lives in `src/register.css`, imported after `shell.css`, with control sizes `--control-sm/md/lg/xl` (32/40/48/56) and `--cart-width` (380/420). `Modal` keeps a stack so Escape closes only the top dialog. Behaviour, API calls and permissions are unchanged. Layout references from 21st.dev were used for structure only and rebuilt in plain React with no new dependencies. The detector reports 0 findings on these files; the unit tests and all browser suites pass on an isolated demo. Not yet built: Undo after remove, background `inert`, cart persistence across a reload, collapsing the receipt printer settings. Everything below still describes the remaining page bodies and dialogs.
 
 Audited 4 Dec 2026 against the shipped code (see `docs/UI-AUDIT-2026-12-04.md`) and re-scanned in the `/impeccable document` refresh the same day: no source changes since, seven `:root` token blocks across five stylesheets (`styles.css` ×3, `workspace-redesign.css`, `register-studio.css`, `counter-system.css`, `mobile.css`), and the detector's 587 off-system values still stand. **Status: not conforming.** The app loads six global stylesheets in order (`src/main.jsx`: `styles.css` → `studio.css` → `workspace-redesign.css` → `mobile.css` → `register-studio.css` → `counter-system.css`), and the later sheets override the earlier ones. The values below are what renders today; they are legacy values to remove, **not** tokens.
 

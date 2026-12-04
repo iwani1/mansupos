@@ -9,6 +9,7 @@ import './mobile.css';
 import './register-studio.css';
 import './counter-system.css';
 import './shell.css';
+import './register.css';
 
 const root = createRoot(document.getElementById('root'));
 if (window.mansuDesktop) {
