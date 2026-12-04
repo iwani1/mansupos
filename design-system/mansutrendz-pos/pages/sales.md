@@ -16,7 +16,7 @@ Search (flex, 40px; 48px on phones and touch) → status select → channel sele
 
 | Column | Content |
 |---|---|
-| Sale | Reference 14px/600; caption 12px muted: "Retail · 1 item · Staff name" (wholesale adds buyer and approver) |
+| Sale | Reference 14px/600; caption 12px muted: "Retail POS · 1 item · Staff name" (wholesale adds buyer and approver) |
 | Date | Paid or created time, `--ink-2`, no wrap |
 | Payment | Method icon + label, or "Not recorded" |
 | Status | Status badge |
