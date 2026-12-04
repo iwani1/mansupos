@@ -144,8 +144,8 @@ No shadows on cards, panels, buttons or table rows, at rest or on hover.
 | Token | Value | Use |
 |---|---|---|
 | `--control-sm` | `32px` | Table row actions on desktop only (`pointer: fine`) |
-| `--control-md` | `40px` | Default buttons, inputs, selects |
-| `--control-lg` | `48px` | Counter and touch: register controls, cart controls, all controls when `pointer: coarse` |
+| `--control-md` | `40px` | Default buttons, inputs, selects in back-office screens on a fine pointer |
+| `--control-lg` | `48px` | **Default on counter surfaces** (register, payment, wholesale, receipt, shifts) at every width, and all controls when `pointer: coarse` |
 | `--control-xl` | `56px` | Charge button, payment confirm |
 
 Minimum hit area 44×44px on touch (`@media (pointer: coarse)` upgrades sm/md to 44/48). WCAG 2.2 target size 24×24px is the absolute floor everywhere.
@@ -165,6 +165,8 @@ Motion confirms a state change and nothing else: added to cart (line highlight f
 ---
 
 ## Component Specs
+
+**Component character: calm and roomy.** Generous, touch-first spacing on counter surfaces (48px controls, 24px panel padding, 12px+ gaps between targets); outlines for everything except the one decision; nothing moves except to confirm a state.
 
 Class names follow the application's existing component layer (`src/components.jsx`).
 
@@ -208,8 +210,8 @@ A disabled primary action always shows its reason on one line directly beneath i
 
 ```css
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.panel-header { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); }
-.panel-body { padding: var(--space-5); }
+.panel-header { padding: var(--space-5) var(--space-6); border-bottom: 1px solid var(--line); }
+.panel-body { padding: var(--space-6); }
 ```
 
 A panel exists only to group a set of controls or a table. Never a panel inside a panel; never a panel around a single number. No hover lift, no shadow, no coloured top/side stripe.
@@ -258,7 +260,7 @@ A panel exists only to group a set of controls or a table. Never a panel inside 
 - Hint below the field; error replaces the hint, in danger colour with an icon, tied by `aria-describedby`.
 - Money inputs: right-aligned, tabular, `inputmode="decimal"`, GH₵ prefix inside the field.
 - Required fields marked "Required" in the label; optional ones are the default.
-- Native `<select>` styled to the same height/border; chips only for ≤5 mutually exclusive filters.
+- Native `<select>` styled to the same height/border; chips (40px, 48px on counter surfaces and touch; 8px apart) for ≤5 mutually exclusive filters or horizontally scrolling categories.
 - Enter submits the form when it is valid. Validation runs on blur and on submit, not on every keystroke.
 
 ### Status badge

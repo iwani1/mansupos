@@ -149,7 +149,7 @@ components:
   panel:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.lg}"
-    padding: "20px"
+    padding: "24px"
   nav-item:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
@@ -199,7 +199,7 @@ components:
 
 The POS should feel like a well-kept ledger on a clean shop counter: white pages, fine rules, numbers that line up, and one mark of the house colour where a decision is signed. It is software for people who sell all day, so speed, legibility and certainty come before atmosphere. The Mansu identity lives in the magenta "M" and in the single magenta action on each screen, not in decoration.
 
-Density is standard-to-dense: the counter screen (1366×768) shows at least two full rows of products and a complete cart; back-office tables show many rows without feeling cramped, because type is one family, figures are tabular and every gap comes from one 4px scale. Surfaces are flat. Depth is the step from the warm-grey canvas to white panels, plus a shadow only on things that float (dialogs, menus, toasts).
+Density is calm on the counter and standard in the back office: the counter screen (1366×768) shows at least two full rows of products and a complete cart; back-office tables show many rows without feeling cramped, because type is one family, figures are tabular and every gap comes from one 4px scale. Surfaces are flat. Depth is the step from the warm-grey canvas to white panels, plus a shadow only on things that float (dialogs, menus, toasts).
 
 This direction deliberately does not copy the online shop's boutique theme (rose-tinted ground, Playfair Display, 20px soft cards). That look serves shoppers browsing; the POS serves staff operating. It keeps the shop's deep rosé as its pink text colour and the logo's magenta as its accent.
 
@@ -308,8 +308,8 @@ Gently squared geometry: `sm` 4px (checkboxes, thumbnails, small badges), `md` 6
 Class names are the existing component layer in `src/components.jsx` and the global `.button` classes.
 
 ### Buttons
-Confident and plain: solid fill for the decision, outlines for everything else.
-- **Shape:** gently rounded (6px), 40px tall; 48px on touch; 32px "small" for desktop table rows only.
+**Calm and roomy.** Solid fill only for the decision, outlines for everything else, generous touch-first spacing on counter surfaces, and no movement beyond confirming a state.
+- **Shape:** gently rounded (6px). 48px tall on counter surfaces (register, payment, wholesale, receipt, shifts) and on any touch screen; 40px in back-office screens with a mouse; 32px "small" for desktop table rows only. Adjacent targets sit at least 8px apart.
 - **Charge** (`.button.primary.charge`): magenta, 56px, 18px/700 label left and the tabular amount right ("Take payment · GH₵1,248.00"). One per screen.
 - **Primary** (`.button.primary`): magenta fill, white 14px/600. One per view region.
 - **Secondary** (`.button.secondary`): white, 1px control line, ink text.
@@ -321,7 +321,7 @@ Confident and plain: solid fill for the decision, outlines for everything else.
 - **Disabled:** Ledger Grey fill, muted text, and the reason shown on one line directly below.
 
 ### Chips
-- **Style:** 36px (48px on touch), 6px radius, white with control-line border, ink 13px/600; count in a muted tabular figure.
+- **Style:** 40px (48px on counter surfaces and touch), 8px apart, 6px radius, white with control-line border, ink 13px/600; count in a muted tabular figure.
 - **State:** selected = Rosé Wash fill, Deep Rosé text and border. Used for ≤5 mutually exclusive filters (register categories scroll horizontally).
 
 ### Cards / Panels
@@ -329,11 +329,11 @@ Confident and plain: solid fill for the decision, outlines for everything else.
 - **Background:** white on the canvas.
 - **Shadow Strategy:** none (see Elevation & Depth).
 - **Border:** 1px hairline.
-- **Internal Padding:** 20px (16px dense); header separated by a hairline.
+- **Internal Padding:** 24px (16px inside phone bottom sheets); header 20px × 24px, separated by a hairline.
 - A panel groups a set of controls or one table. Never a panel inside a panel, never a panel around a single number.
 
 ### Inputs / Fields
-- **Style:** 40px (48px and 16px text on touch), white, 1px control line, 6px radius, 14px ink text; label above (13px/600), hint below (12px muted).
+- **Style:** 40px in back-office screens, 48px with 16px text on counter surfaces and touch, white, 1px control line, 6px radius, 14px ink text; label above (13px/600), hint below (12px muted).
 - **Placeholder:** muted, shows an example; never a label and never a value that looks entered.
 - **Focus:** 2px ink ring with 1px offset; border turns ink.
 - **Error:** red border, red 12px message with icon replacing the hint, `aria-invalid` + `aria-describedby`.
@@ -397,7 +397,7 @@ Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour,
 
 ## Implementation status
 
-Audited 4 Dec 2026 against the shipped code (see `docs/UI-AUDIT-2026-12-04.md`). **Status: not conforming.** The app loads six global stylesheets in order (`src/main.jsx`: `styles.css` → `studio.css` → `workspace-redesign.css` → `mobile.css` → `register-studio.css` → `counter-system.css`), and the later sheets override the earlier ones. The values below are what renders today; they are legacy values to remove, **not** tokens.
+Audited 4 Dec 2026 against the shipped code (see `docs/UI-AUDIT-2026-12-04.md`) and re-scanned in the `/impeccable document` refresh the same day: no source changes since, seven `:root` token blocks across five stylesheets (`styles.css` ×3, `workspace-redesign.css`, `register-studio.css`, `counter-system.css`, `mobile.css`), and the detector's 587 off-system values still stand. **Status: not conforming.** The app loads six global stylesheets in order (`src/main.jsx`: `styles.css` → `studio.css` → `workspace-redesign.css` → `mobile.css` → `register-studio.css` → `counter-system.css`), and the later sheets override the earlier ones. The values below are what renders today; they are legacy values to remove, **not** tokens.
 
 | Token (target) | Shipped today | Defined in | Status |
 |---|---|---|---|

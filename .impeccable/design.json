@@ -1,58 +1,199 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-04T20:00:00Z",
+  "generatedAt": "2026-12-04T20:30:00Z",
   "title": "Design System: MansuTRENDZGh POS",
   "extensions": {
     "authority": "design-system/mansutrendz-pos/MASTER.md (approved direction). DESIGN.md frontmatter mirrors its tokens exactly.",
     "colorMeta": {
-      "brand": { "role": "primary", "displayName": "Mansu Magenta", "tonalRamp": ["#4A0729", "#7A0C45", "#B31365", "#DC147E", "#E9559F", "#F29BC6", "#F8C9E0", "#FCE9F3"] },
-      "brand-ink": { "role": "primary", "displayName": "Deep Rosé" },
-      "brand-soft": { "role": "primary", "displayName": "Rosé Wash" },
-      "canvas": { "role": "neutral", "displayName": "Counter Paper" },
-      "surface": { "role": "neutral", "displayName": "White" },
-      "surface-sunken": { "role": "neutral", "displayName": "Ledger Grey" },
-      "ink": { "role": "neutral", "displayName": "Ink", "tonalRamp": ["#1C1A1C", "#332F33", "#4A454A", "#6B656B", "#8C858A", "#B5AEB2", "#D3CCD0", "#F1EEF0"] },
-      "ink-2": { "role": "neutral", "displayName": "Ink Soft" },
-      "muted": { "role": "neutral", "displayName": "Muted" },
-      "line-control": { "role": "neutral", "displayName": "Control Line" },
-      "line": { "role": "neutral", "displayName": "Hairline" },
-      "line-strong": { "role": "neutral", "displayName": "Hairline Strong" },
-      "success": { "role": "status", "displayName": "Paid Green" },
-      "warning": { "role": "status", "displayName": "Ledger Amber" },
-      "danger": { "role": "status", "displayName": "Void Red" },
-      "focus": { "role": "neutral", "displayName": "Focus Ink" }
+      "brand": {
+        "role": "primary",
+        "displayName": "Mansu Magenta",
+        "tonalRamp": [
+          "#4A0729",
+          "#7A0C45",
+          "#B31365",
+          "#DC147E",
+          "#E9559F",
+          "#F29BC6",
+          "#F8C9E0",
+          "#FCE9F3"
+        ]
+      },
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Deep Rosé"
+      },
+      "brand-soft": {
+        "role": "primary",
+        "displayName": "Rosé Wash"
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Counter Paper"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "White"
+      },
+      "surface-sunken": {
+        "role": "neutral",
+        "displayName": "Ledger Grey"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "#1C1A1C",
+          "#332F33",
+          "#4A454A",
+          "#6B656B",
+          "#8C858A",
+          "#B5AEB2",
+          "#D3CCD0",
+          "#F1EEF0"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink Soft"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted"
+      },
+      "line-control": {
+        "role": "neutral",
+        "displayName": "Control Line"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong"
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Paid Green"
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Ledger Amber"
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Void Red"
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Focus Ink"
+      }
     },
     "typographyMeta": {
-      "figure-xl": { "displayName": "Figure XL", "purpose": "Change due and amount due in the payment dialog." },
-      "figure-lg": { "displayName": "Figure L", "purpose": "Cart total and KPI values (max four per screen)." },
-      "page": { "displayName": "Page", "purpose": "Page h1; 20px on phones." },
-      "section": { "displayName": "Section", "purpose": "Panel and dialog titles." },
-      "title": { "displayName": "Title", "purpose": "Subsections, product name, charge label (18px)." },
-      "body": { "displayName": "Body", "purpose": "Default text, form values, cart lines." },
-      "table": { "displayName": "Table", "purpose": "Table cells, dense lists; tabular." },
-      "label": { "displayName": "Label", "purpose": "Labels, table headers, badges; the 12px floor." }
+      "figure-xl": {
+        "displayName": "Figure XL",
+        "purpose": "Change due and amount due in the payment dialog."
+      },
+      "figure-lg": {
+        "displayName": "Figure L",
+        "purpose": "Cart total and KPI values (max four per screen)."
+      },
+      "page": {
+        "displayName": "Page",
+        "purpose": "Page h1; 20px on phones."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Panel and dialog titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Subsections, product name, charge label (18px)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text, form values, cart lines."
+      },
+      "table": {
+        "displayName": "Table",
+        "purpose": "Table cells, dense lists; tabular."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Labels, table headers, badges; the 12px floor."
+      }
     },
     "shadows": [
-      { "name": "popover", "value": "0 4px 12px rgba(28,26,28,.10)", "purpose": "Menus, popovers, toasts, command palette." },
-      { "name": "overlay", "value": "0 16px 40px rgba(28,26,28,.18)", "purpose": "Dialogs, drawers, bottom sheets over the scrim rgba(28,26,28,.48)." }
+      {
+        "name": "popover",
+        "value": "0 4px 12px rgba(28,26,28,.10)",
+        "purpose": "Menus, popovers, toasts, command palette."
+      },
+      {
+        "name": "overlay",
+        "value": "0 16px 40px rgba(28,26,28,.18)",
+        "purpose": "Dialogs, drawers, bottom sheets over the scrim rgba(28,26,28,.48)."
+      }
     ],
     "motion": [
-      { "name": "ease", "value": "cubic-bezier(.2,0,0,1)", "purpose": "All transitions." },
-      { "name": "dur-press", "value": "100ms", "purpose": "Button press, toggles." },
-      { "name": "dur-state", "value": "150ms", "purpose": "Hover/focus colour, row highlight." },
-      { "name": "dur-enter", "value": "180ms", "purpose": "Dialog, sheet, popover, toast in." },
-      { "name": "dur-exit", "value": "120ms", "purpose": "Out; exits faster than entries." }
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.2,0,0,1)",
+        "purpose": "All transitions."
+      },
+      {
+        "name": "dur-press",
+        "value": "100ms",
+        "purpose": "Button press, toggles."
+      },
+      {
+        "name": "dur-state",
+        "value": "150ms",
+        "purpose": "Hover/focus colour, row highlight."
+      },
+      {
+        "name": "dur-enter",
+        "value": "180ms",
+        "purpose": "Dialog, sheet, popover, toast in."
+      },
+      {
+        "name": "dur-exit",
+        "value": "120ms",
+        "purpose": "Out; exits faster than entries."
+      }
     ],
     "breakpoints": [
-      { "name": "phone", "value": "640px" },
-      { "name": "tablet", "value": "1080px" },
-      { "name": "large", "value": "1600px" }
+      {
+        "name": "phone",
+        "value": "640px"
+      },
+      {
+        "name": "tablet",
+        "value": "1080px"
+      },
+      {
+        "name": "large",
+        "value": "1600px"
+      }
     ],
     "controlSizes": [
-      { "name": "control-sm", "value": "32px" },
-      { "name": "control-md", "value": "40px" },
-      { "name": "control-lg", "value": "48px" },
-      { "name": "control-xl", "value": "56px" }
+      {
+        "name": "control-sm",
+        "value": "32px"
+      },
+      {
+        "name": "control-md",
+        "value": "40px"
+      },
+      {
+        "name": "control-lg",
+        "value": "48px"
+      },
+      {
+        "name": "control-xl",
+        "value": "56px"
+      }
     ]
   },
   "components": [
@@ -115,23 +256,52 @@
   ],
   "narrative": {
     "northStar": "The Counter Ledger",
-    "overview": "The POS should feel like a well-kept ledger on a clean shop counter: white pages, fine rules, numbers that line up, and one mark of the house colour where a decision is signed. Density is standard-to-dense; surfaces are flat; depth is the step from the warm-grey canvas to white panels.",
+    "overview": "The POS should feel like a well-kept ledger on a clean shop counter: white pages, fine rules, numbers that line up, and one mark of the house colour where a decision is signed. Calm and roomy on the counter (48px controls, 24px panel padding), standard in the back office; surfaces are flat; depth is the step from the warm-grey canvas to white panels.",
     "keyCharacteristics": [
       "One typeface (Manrope), tabular figures, nothing below 12px",
       "One accent (Mansu Magenta) reserved for the primary decision",
       "Flat white panels on a warm-grey canvas, 1px hairlines, 6–8px corners",
       "Sentence-case labels; no eyebrows, no hero banners, no stat-tile walls",
       "Status in words with a dot, never colour alone",
-      "Motion only to confirm a state change"
+      "Motion only to confirm a state change",
+      "Calm and roomy components: 48px controls on counter surfaces, 24px panel padding, 8px between targets"
     ],
     "rules": [
-      { "name": "The One Magenta Rule", "body": "Magenta marks the decision on a screen: the primary or charge button and the active nav item. It never colours numbers, headings, icons or decoration, and covers under 10% of any screen.", "section": "colors" },
-      { "name": "The Ink Numbers Rule", "body": "Money and counts are ink. A figure becomes red only when negative or failed and amber only when it needs attention, and then it also carries a word.", "section": "colors" },
-      { "name": "The No-Tint Rule", "body": "The page ground is Counter Paper, not a rosé tint. Pink backgrounds exist only as Rosé Wash on a selected item.", "section": "colors" },
-      { "name": "The Twelve-Pixel Floor", "body": "No text in the product is smaller than 12px: not badges, not the tab bar, not the wordmark.", "section": "typography" },
-      { "name": "The Tabular Rule", "body": "Every amount, quantity, stock count and date column uses font-variant-numeric: tabular-nums. Amounts read GH₵1,234.50.", "section": "typography" },
-      { "name": "The No-Eyebrow Rule", "body": "No uppercase, letter-spaced kicker labels above titles. The breadcrumb carries context.", "section": "typography" },
-      { "name": "The Flat-At-Rest Rule", "body": "Panels, cards, buttons and rows never carry a shadow, at rest or on hover, and never lift.", "section": "elevation" }
+      {
+        "name": "The One Magenta Rule",
+        "body": "Magenta marks the decision on a screen: the primary or charge button and the active nav item. It never colours numbers, headings, icons or decoration, and covers under 10% of any screen.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Numbers Rule",
+        "body": "Money and counts are ink. A figure becomes red only when negative or failed and amber only when it needs attention, and then it also carries a word.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Tint Rule",
+        "body": "The page ground is Counter Paper, not a rosé tint. Pink backgrounds exist only as Rosé Wash on a selected item.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twelve-Pixel Floor",
+        "body": "No text in the product is smaller than 12px: not badges, not the tab bar, not the wordmark.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every amount, quantity, stock count and date column uses font-variant-numeric: tabular-nums. Amounts read GH₵1,234.50.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Eyebrow Rule",
+        "body": "No uppercase, letter-spaced kicker labels above titles. The breadcrumb carries context.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-At-Rest Rule",
+        "body": "Panels, cards, buttons and rows never carry a shadow, at rest or on hover, and never lift.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "Do use only the tokens in this file; they mirror MASTER.md exactly.",
