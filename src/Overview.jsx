@@ -37,7 +37,6 @@ export default function Overview({ catalog, config, sales, salesHasMore, refresh
     <PageHeading eyebrow="MansutRENDZGH / business overview" title="Overview" description="A clear view of this POS. Website orders and legacy In-store cash receipts are not included.">
       <button className="button secondary" onClick={() => refresh(true)}><RefreshCw size={16} />Refresh workspace</button>
     </PageHeading>
-    <div className="overview-intro"><div><span className="eyebrow">Your daily workspace</span><h2>Everything in its place.</h2><p>Retail activity, stock attention and unsettled transactions—drawn from your POS ledger.</p></div><span>{new Intl.DateTimeFormat('en-GH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Accra' }).format(new Date())}</span></div>
     {config.mode === 'demo' && <Notice>Practice figures from this isolated demo only. They are not live MansutRENDZGH sales.</Notice>}
     {config.mode !== 'demo' && catalog?.complete === false && <Notice tone="warning">The WooCommerce catalogue is incomplete. Product and stock counts cannot represent all website goods; refresh and review the missing pages.</Notice>}
     {config.mode !== 'demo' && catalog?.unsupported > 0 && <Notice tone="warning">{catalog.unsupported} online product {catalog.unsupported === 1 ? 'type is' : 'types are'} not supported by this POS catalogue and excluded from product/stock summaries.</Notice>}
