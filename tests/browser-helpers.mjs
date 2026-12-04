@@ -6,16 +6,17 @@ import chromium from '@sparticuz/chromium';
 const require = createRequire(import.meta.url);
 export const testBase = process.env.TEST_BASE_URL || 'http://127.0.0.1:3000';
 
-export async function openBrowser(options = {}) {
+// The bare browser, for scripts that open their own contexts and pages.
+export async function launchBrowser() {
   fs.mkdirSync('test-results', { recursive: true });
-  let browser;
-  if (process.env.TEST_CHROMIUM_PATH) {
-    browser = await playwright.launch({ executablePath: process.env.TEST_CHROMIUM_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'], headless: true });
-  } else {
-    await require('@sparticuz/chromium/build/lambdafs.js').default.inflate(process.cwd() + '/node_modules/@sparticuz/chromium/bin/al2023.tar.br');
-    process.env.LD_LIBRARY_PATH = `/tmp/al2023/lib${process.env.LD_LIBRARY_PATH ? ':' + process.env.LD_LIBRARY_PATH : ''}`;
-    browser = await playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true });
-  }
+  if (process.env.TEST_CHROMIUM_PATH) return playwright.launch({ executablePath: process.env.TEST_CHROMIUM_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage'], headless: true });
+  await require('@sparticuz/chromium/build/lambdafs.js').default.inflate(process.cwd() + '/node_modules/@sparticuz/chromium/bin/al2023.tar.br');
+  process.env.LD_LIBRARY_PATH = `/tmp/al2023/lib${process.env.LD_LIBRARY_PATH ? ':' + process.env.LD_LIBRARY_PATH : ''}`;
+  return playwright.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true });
+}
+
+export async function openBrowser(options = {}) {
+  const browser = await launchBrowser();
   const page = await browser.newPage({ viewport: { width: 1440, height: 1050 }, deviceScaleFactor: 1, ...options });
   page.setDefaultTimeout(20000);
   const pageErrors = [];
