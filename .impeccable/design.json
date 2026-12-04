@@ -237,7 +237,7 @@
       "name": "Ledger Table",
       "kind": "custom",
       "refersTo": "table-row",
-      "description": "Sticky sentence-case header, tabular right-aligned amounts, status badge. Row actions: one secondary state action, quiet view actions, a danger icon for cancel that confirms first. Built in src/records.css; Inventory adds a linked KPI strip, filter chips and full-length SKUs.",
+      "description": "Sticky sentence-case header, tabular right-aligned amounts, status badge. Row actions: one secondary state action, quiet view actions, a danger icon for cancel that confirms first. Built in src/records.css; Inventory adds a linked KPI strip, filter chips and full-length SKUs. Stock control adds product group rows with indented options and an underlined section-tab row above the panel.",
       "html": "<table class=\"ds-table\"><thead><tr><th>Reference</th><th>Status</th><th class=\"n\">Amount (GH₵)</th></tr></thead><tbody><tr><td>DEMO-1001</td><td><span class=\"ds-badge ok\">Paid</span></td><td class=\"n\">450.00</td></tr><tr aria-selected=\"true\"><td>DEMO-1002</td><td><span class=\"ds-badge warn\">Awaiting payment</span></td><td class=\"n\">1,248.00</td></tr></tbody></table>",
       "css": ".ds-table{width:420px;border-collapse:collapse;font:400 13px/1.45 Manrope,system-ui,sans-serif;color:#1C1A1C;background:#fff;border:1px solid #E7E2E5;border-radius:8px}.ds-table th{height:40px;padding:0 12px;background:#F1EEF0;color:#6B656B;font-size:12px;font-weight:600;text-align:left;border-bottom:1px solid #D3CCD0}.ds-table td{height:48px;padding:8px 12px;border-bottom:1px solid #E7E2E5}.ds-table .n{text-align:right;font-variant-numeric:tabular-nums}.ds-table tbody tr:hover td{background:#F1EEF0}.ds-table tr[aria-selected=true] td{background:#FCE9F3}.ds-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600}.ds-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}.ds-badge.ok{background:#E9F4EE;color:#1F6B47}.ds-badge.warn{background:#FDF3E1;color:#8A5A12}"
     },
@@ -256,6 +256,14 @@
       "description": "Register category filter; selected uses Rosé Wash.",
       "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">All <span>10</span></button><button class=\"ds-chip\" aria-pressed=\"false\">Dresses <span>4</span></button></div>",
       "css": ".ds-chips{display:flex;gap:8px}.ds-chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;background:#fff;border:1px solid #8C858A;border-radius:6px;font:600 13px/1 Manrope,system-ui,sans-serif;color:#1C1A1C;cursor:pointer}.ds-chip span{color:#6B656B;font-variant-numeric:tabular-nums}.ds-chip[aria-pressed=true]{background:#FCE9F3;border-color:#B31365;color:#B31365}.ds-chip:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    },
+    {
+      "name": "Section Tabs",
+      "kind": "tabs",
+      "refersTo": "button-secondary",
+      "description": "Two to four views of one dataset above its panel. Underlined, sentence case; selected is ink with a 2px brand-ink underline. Roving tabindex with Arrow, Home and End.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Stock levels</button><button role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Stock count</button><button role=\"tab\" aria-selected=\"false\" tabindex=\"-1\">Movement history</button></div>",
+      "css": ".ds-tabs{display:flex;gap:4px;border-bottom:1px solid #E7E2E5}.ds-tabs button{height:40px;margin-bottom:-1px;padding:0 12px;border:0;border-bottom:2px solid transparent;background:none;font:600 14px/1 Manrope,system-ui,sans-serif;color:#6B656B;cursor:pointer}.ds-tabs button[aria-selected=true]{color:#1C1A1C;border-bottom-color:#B31365}.ds-tabs button:focus-visible{outline:2px solid #1C1A1C;outline-offset:-2px}"
     }
   ],
   "narrative": {

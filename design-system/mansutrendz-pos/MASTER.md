@@ -263,6 +263,10 @@ A panel exists only to group a set of controls or a table. Never a panel inside 
 - Native `<select>` styled to the same height/border; chips (40px, 48px on counter surfaces and touch; 8px apart; selected = Rosé Wash fill with a `--brand-ink` border and text) for ≤5 mutually exclusive filters or horizontally scrolling categories.
 - Enter submits the form when it is valid. Validation runs on blur and on submit, not on every keystroke.
 
+### Section tabs
+
+A page with two to four views of the same data (Stock levels / Stock count / Movement history) uses one row of underlined tabs directly above its panel: 40px (48px on touch and phones), 14px/600 sentence case (13px on phones), `--muted` text, `--ink` when selected with a 2px `--brand-ink` underline, a 1px `--line` rule under the row, optional 16px icon (hidden on phones). Never pills or filled black tabs. `role="tablist"` / `tab` / `tabpanel`, roving `tabindex`, Arrow keys, Home and End move between tabs. Tabs scroll sideways rather than wrap when they do not fit. Mutually exclusive *filters* are chips, not tabs.
+
 ### Status badge
 
 Pill (`--radius-full`), 24px tall, 12px/600, soft background + strong text of the state colour, leading 6px dot. Text always states the status ("Paid", "Awaiting payment", "Low stock · 3 left").
