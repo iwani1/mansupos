@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-04T20:00:00Z",
+  "title": "Design System: MansuTRENDZGh POS",
+  "extensions": {
+    "authority": "design-system/mansutrendz-pos/MASTER.md (approved direction). DESIGN.md frontmatter mirrors its tokens exactly.",
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Mansu Magenta", "tonalRamp": ["#4A0729", "#7A0C45", "#B31365", "#DC147E", "#E9559F", "#F29BC6", "#F8C9E0", "#FCE9F3"] },
+      "brand-ink": { "role": "primary", "displayName": "Deep Rosé" },
+      "brand-soft": { "role": "primary", "displayName": "Rosé Wash" },
+      "canvas": { "role": "neutral", "displayName": "Counter Paper" },
+      "surface": { "role": "neutral", "displayName": "White" },
+      "surface-sunken": { "role": "neutral", "displayName": "Ledger Grey" },
+      "ink": { "role": "neutral", "displayName": "Ink", "tonalRamp": ["#1C1A1C", "#332F33", "#4A454A", "#6B656B", "#8C858A", "#B5AEB2", "#D3CCD0", "#F1EEF0"] },
+      "ink-2": { "role": "neutral", "displayName": "Ink Soft" },
+      "muted": { "role": "neutral", "displayName": "Muted" },
+      "line-control": { "role": "neutral", "displayName": "Control Line" },
+      "line": { "role": "neutral", "displayName": "Hairline" },
+      "line-strong": { "role": "neutral", "displayName": "Hairline Strong" },
+      "success": { "role": "status", "displayName": "Paid Green" },
+      "warning": { "role": "status", "displayName": "Ledger Amber" },
+      "danger": { "role": "status", "displayName": "Void Red" },
+      "focus": { "role": "neutral", "displayName": "Focus Ink" }
+    },
+    "typographyMeta": {
+      "figure-xl": { "displayName": "Figure XL", "purpose": "Change due and amount due in the payment dialog." },
+      "figure-lg": { "displayName": "Figure L", "purpose": "Cart total and KPI values (max four per screen)." },
+      "page": { "displayName": "Page", "purpose": "Page h1; 20px on phones." },
+      "section": { "displayName": "Section", "purpose": "Panel and dialog titles." },
+      "title": { "displayName": "Title", "purpose": "Subsections, product name, charge label (18px)." },
+      "body": { "displayName": "Body", "purpose": "Default text, form values, cart lines." },
+      "table": { "displayName": "Table", "purpose": "Table cells, dense lists; tabular." },
+      "label": { "displayName": "Label", "purpose": "Labels, table headers, badges; the 12px floor." }
+    },
+    "shadows": [
+      { "name": "popover", "value": "0 4px 12px rgba(28,26,28,.10)", "purpose": "Menus, popovers, toasts, command palette." },
+      { "name": "overlay", "value": "0 16px 40px rgba(28,26,28,.18)", "purpose": "Dialogs, drawers, bottom sheets over the scrim rgba(28,26,28,.48)." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(.2,0,0,1)", "purpose": "All transitions." },
+      { "name": "dur-press", "value": "100ms", "purpose": "Button press, toggles." },
+      { "name": "dur-state", "value": "150ms", "purpose": "Hover/focus colour, row highlight." },
+      { "name": "dur-enter", "value": "180ms", "purpose": "Dialog, sheet, popover, toast in." },
+      { "name": "dur-exit", "value": "120ms", "purpose": "Out; exits faster than entries." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "640px" },
+      { "name": "tablet", "value": "1080px" },
+      { "name": "large", "value": "1600px" }
+    ],
+    "controlSizes": [
+      { "name": "control-sm", "value": "32px" },
+      { "name": "control-md", "value": "40px" },
+      { "name": "control-lg", "value": "48px" },
+      { "name": "control-xl", "value": "56px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Charge Button",
+      "kind": "button",
+      "refersTo": "button-charge",
+      "description": "The register's single payment action: label left, tabular amount right.",
+      "html": "<button class=\"ds-btn-charge\"><span>Take payment</span><span>GH₵1,248.00</span></button>",
+      "css": ".ds-btn-charge{display:flex;justify-content:space-between;align-items:center;width:360px;height:56px;padding:0 20px;background:#DC147E;color:#fff;border:0;border-radius:6px;font:700 18px/1 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;transition:background-color 150ms cubic-bezier(.2,0,0,1)}.ds-btn-charge:hover{background:#B31365}.ds-btn-charge:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a view region.",
+      "html": "<button class=\"ds-btn-primary\">Add product</button>",
+      "css": ".ds-btn-primary{height:40px;padding:0 16px;background:#DC147E;color:#fff;border:1px solid transparent;border-radius:6px;font:600 14px/1 Manrope,system-ui,sans-serif;cursor:pointer;transition:background-color 150ms cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover{background:#B31365}.ds-btn-primary:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "All other actions.",
+      "html": "<button class=\"ds-btn-secondary\">Export CSV</button>",
+      "css": ".ds-btn-secondary{height:40px;padding:0 16px;background:#fff;color:#1C1A1C;border:1px solid #8C858A;border-radius:6px;font:600 14px/1 Manrope,system-ui,sans-serif;cursor:pointer;transition:background-color 150ms cubic-bezier(.2,0,0,1)}.ds-btn-secondary:hover{background:#F1EEF0}.ds-btn-secondary:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, hint below, money right-aligned.",
+      "html": "<label class=\"ds-field\"><span>Opening cash float</span><input class=\"ds-input\" inputmode=\"decimal\" placeholder=\"e.g. 200.00\"><small>Count the notes in the drawer.</small></label>",
+      "css": ".ds-field{display:grid;gap:8px;width:280px;font:600 13px/1.4 Manrope,system-ui,sans-serif;color:#1C1A1C}.ds-field small{font-weight:400;font-size:12px;color:#6B656B}.ds-input{height:40px;padding:0 12px;border:1px solid #8C858A;border-radius:6px;background:#fff;font:400 14px/1.4 Manrope,system-ui,sans-serif;color:#1C1A1C;text-align:right;font-variant-numeric:tabular-nums}.ds-input::placeholder{color:#6B656B}.ds-input:focus-visible{outline:2px solid #1C1A1C;outline-offset:1px;border-color:#1C1A1C}"
+    },
+    {
+      "name": "Ledger Table",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "Sticky sentence-case header, tabular right-aligned amounts, status badge.",
+      "html": "<table class=\"ds-table\"><thead><tr><th>Reference</th><th>Status</th><th class=\"n\">Amount (GH₵)</th></tr></thead><tbody><tr><td>DEMO-1001</td><td><span class=\"ds-badge ok\">Paid</span></td><td class=\"n\">450.00</td></tr><tr aria-selected=\"true\"><td>DEMO-1002</td><td><span class=\"ds-badge warn\">Awaiting payment</span></td><td class=\"n\">1,248.00</td></tr></tbody></table>",
+      "css": ".ds-table{width:420px;border-collapse:collapse;font:400 13px/1.45 Manrope,system-ui,sans-serif;color:#1C1A1C;background:#fff;border:1px solid #E7E2E5;border-radius:8px}.ds-table th{height:40px;padding:0 12px;background:#F1EEF0;color:#6B656B;font-size:12px;font-weight:600;text-align:left;border-bottom:1px solid #D3CCD0}.ds-table td{height:48px;padding:8px 12px;border-bottom:1px solid #E7E2E5}.ds-table .n{text-align:right;font-variant-numeric:tabular-nums}.ds-table tbody tr:hover td{background:#F1EEF0}.ds-table tr[aria-selected=true] td{background:#FCE9F3}.ds-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600}.ds-badge:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}.ds-badge.ok{background:#E9F4EE;color:#1F6B47}.ds-badge.warn{background:#FDF3E1;color:#8A5A12}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Role-filtered groups; active item with Rosé Wash and the magenta marker.",
+      "html": "<nav class=\"ds-nav\"><span class=\"ds-nav-group\">Sell</span><a class=\"ds-nav-item active\" href=\"#\">Point of sale</a><a class=\"ds-nav-item\" href=\"#\">Sales history</a><a class=\"ds-nav-item\" href=\"#\">Shifts &amp; drawer</a></nav>",
+      "css": ".ds-nav{display:grid;gap:2px;width:240px;padding:12px;background:#fff;border-right:1px solid #E7E2E5;font:500 14px/1 Manrope,system-ui,sans-serif}.ds-nav-group{padding:12px 12px 4px;font-size:12px;font-weight:600;color:#6B656B}.ds-nav-item{position:relative;display:flex;align-items:center;height:40px;padding:0 12px;border-radius:6px;color:#4A454A;text-decoration:none;transition:background-color 150ms cubic-bezier(.2,0,0,1)}.ds-nav-item:hover{background:#F1EEF0;color:#1C1A1C}.ds-nav-item.active{background:#FCE9F3;color:#B31365;font-weight:600}.ds-nav-item.active:before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:#DC147E}.ds-nav-item:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "button-secondary",
+      "description": "Register category filter; selected uses Rosé Wash.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">All <span>10</span></button><button class=\"ds-chip\" aria-pressed=\"false\">Dresses <span>4</span></button></div>",
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;background:#fff;border:1px solid #8C858A;border-radius:6px;font:600 13px/1 Manrope,system-ui,sans-serif;color:#1C1A1C;cursor:pointer}.ds-chip span{color:#6B656B;font-variant-numeric:tabular-nums}.ds-chip[aria-pressed=true]{background:#FCE9F3;border-color:#B31365;color:#B31365}.ds-chip:focus-visible{outline:2px solid #1C1A1C;outline-offset:2px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Counter Ledger",
+    "overview": "The POS should feel like a well-kept ledger on a clean shop counter: white pages, fine rules, numbers that line up, and one mark of the house colour where a decision is signed. Density is standard-to-dense; surfaces are flat; depth is the step from the warm-grey canvas to white panels.",
+    "keyCharacteristics": [
+      "One typeface (Manrope), tabular figures, nothing below 12px",
+      "One accent (Mansu Magenta) reserved for the primary decision",
+      "Flat white panels on a warm-grey canvas, 1px hairlines, 6–8px corners",
+      "Sentence-case labels; no eyebrows, no hero banners, no stat-tile walls",
+      "Status in words with a dot, never colour alone",
+      "Motion only to confirm a state change"
+    ],
+    "rules": [
+      { "name": "The One Magenta Rule", "body": "Magenta marks the decision on a screen: the primary or charge button and the active nav item. It never colours numbers, headings, icons or decoration, and covers under 10% of any screen.", "section": "colors" },
+      { "name": "The Ink Numbers Rule", "body": "Money and counts are ink. A figure becomes red only when negative or failed and amber only when it needs attention, and then it also carries a word.", "section": "colors" },
+      { "name": "The No-Tint Rule", "body": "The page ground is Counter Paper, not a rosé tint. Pink backgrounds exist only as Rosé Wash on a selected item.", "section": "colors" },
+      { "name": "The Twelve-Pixel Floor", "body": "No text in the product is smaller than 12px: not badges, not the tab bar, not the wordmark.", "section": "typography" },
+      { "name": "The Tabular Rule", "body": "Every amount, quantity, stock count and date column uses font-variant-numeric: tabular-nums. Amounts read GH₵1,234.50.", "section": "typography" },
+      { "name": "The No-Eyebrow Rule", "body": "No uppercase, letter-spaced kicker labels above titles. The breadcrumb carries context.", "section": "typography" },
+      { "name": "The Flat-At-Rest Rule", "body": "Panels, cards, buttons and rows never carry a shadow, at rest or on hover, and never lift.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use only the tokens in this file; they mirror MASTER.md exactly.",
+      "Do give each view region one magenta primary action and keep numbers in ink.",
+      "Do set every figure in Manrope with tabular numerals and GH₵ + two decimals.",
+      "Do keep the cart total and charge button visible at 1366×768 and every other size.",
+      "Do show status as a word with a dot or icon, and the reason under every disabled action.",
+      "Do keep focus visible (2px ink ring) and the whole sale possible from the keyboard and scanner.",
+      "Do test on an isolated POS_MODE=demo data folder at 390, 820, 1366×768 and 1920 (npm run test:browser, npm run test:a11y), never against the live shop."
+    ],
+    "donts": [
+      "Don't use a serif or display face anywhere, including money and page titles.",
+      "Don't put uppercase letter-spaced eyebrows above titles, hero banners, motivational copy or stat-tile walls.",
+      "Don't use text smaller than 12px.",
+      "Don't add shadows, lifts, stagger or entrance animations, or backdrop blur.",
+      "Don't put magenta on figures, headings or decoration, or tint the page ground pink.",
+      "Don't nest panels, or add coloured side/top stripes to cards, notices or dialogs.",
+      "Don't pre-select a size, quantity or payment method, or use a placeholder that looks like an entered value.",
+      "Don't use window.confirm/alert.",
+      "Don't introduce a colour, radius, font or spacing value that is not in this file."
+    ]
+  }
+}
