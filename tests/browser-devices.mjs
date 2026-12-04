@@ -13,16 +13,21 @@ async function check(name, fn, page) {
   catch (e) { fail++; console.log(`FAIL ${name} — ${e.message.split('\n')[0]}`); await page?.screenshot({ path: `test-results/devices-${label}-${fail}.png` }).catch(() => {}); }
 }
 const count = page => page.evaluate(async () => ((await (await fetch('/api/sales', { credentials: 'same-origin' })).json()).sales || []).length);
-for (const [w, h] of [[390, 844], [820, 1180], [1024, 768]]) {
-  const page = await browser.newPage({ viewport: { width: w, height: h } });
-  page.on('pageerror', e => errors.push(`${w}: ${e.message}`));
-  page.on('console', m => { if (m.type() === 'error') errors.push(`${w}: ${m.text().slice(0, 160)}`); });
+// One page, resized per device: the bundled Chromium runs single-process and
+// does not survive a second page or a page close.
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+let w = 390;
+page.on('pageerror', e => errors.push(`${w}: ${e.message}`));
+page.on('console', m => { if (m.type() === 'error') errors.push(`${w}: ${m.text().slice(0, 160)}`); });
+for (const [width, h] of [[390, 844], [820, 1180], [1024, 768]]) {
+  w = width;
+  await page.setViewportSize({ width: w, height: h });
   await check(`${w}px: tap product → cart → cash sale completes`, async () => {
     await page.goto(base, { waitUntil: 'domcontentloaded' });
     await page.locator('.product-card').first().waitFor();
     const before = await count(page);
     const card = page.locator('.product-card:not([disabled])').filter({ hasNotText: /sizes/ }).first();
-    const name = (await card.innerText()).split('\n')[0];
+    const name = (await card.innerText()).split('\n').find(line => line.trim() && !/^Add to sale/.test(line));
     await card.click();
     if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: /Add to sale/ }).click();
     const view = page.getByRole('button', { name: /View sale/ });
@@ -43,10 +48,11 @@ for (const [w, h] of [[390, 844], [820, 1180], [1024, 768]]) {
     if (o > 0) throw new Error(`receipt overflows by ${o}px`);
     return name;
   }, page);
-  await page.close();
 }
 // Keyboard only at 1366: search shortcut, add with Enter, open payment, Escape closes and restores focus.
-const kp = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+const kp = page;
+w = 1366;
+await kp.setViewportSize({ width: 1366, height: 900 });
 await check('Keyboard: "/" focuses search, Enter adds a product, payment opens and Escape closes it', async () => {
   await kp.goto(base, { waitUntil: 'domcontentloaded' });
   await kp.locator('.product-card').first().waitFor();
