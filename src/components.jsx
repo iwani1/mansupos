@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
-import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, SearchX, FileText, LayoutDashboard, Package, Tags, Boxes, Store, ReceiptText, ScrollText, ShieldCheck, Users, ChartNoAxesCombined, Settings2, PanelTop, UserRound, History, ClipboardCheck, Truck, Undo2 } from 'lucide-react';
+import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, SearchX } from 'lucide-react';
 import { money, methodLabel, statusLabel } from './api.js';
 
 export function IconButton({ icon: Icon, label, className = '', ...props }) { return <button className={`icon-button ${className}`} title={label} aria-label={label} {...props}><Icon size={19} strokeWidth={1.8} /></button>; }
@@ -43,23 +43,13 @@ export function Modal({ title, subtitle, children, onClose, wide = false, busy =
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}><section ref={ref} className={`modal ${wide ? 'modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}><div className="modal-header"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><IconButton icon={X} label="Close dialog" onClick={onClose} disabled={busy} /></div>{children}</section></div>;
 }
 export function Notice({ children, tone = 'info', icon: Icon = AlertCircle }) { return <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : undefined}><Icon size={18} /><div>{children}</div></div>; }
-const pageIconMap = {
-  Overview:LayoutDashboard, 'Point of sale':ShoppingBag,
-  'Wholesale management':Store, Products:Package, Categories:Tags,
-  Inventory:Boxes, 'Stock control':ClipboardCheck, Purchasing:Truck, 'Customer returns':Undo2, 'Sales history':ReceiptText, Orders:ScrollText,
-  'Recovery queue':ShieldCheck, 'Payment reconciliation':Banknote, Customers:UserRound, 'Shifts & drawer':Banknote,
-  'Reports & analytics':ChartNoAxesCombined, 'Daily staff operations':ShieldCheck, 'Weekly staff scorecard':Users, 'Staff & permissions':Users,
-  'Audit log':History, 'Settings & connection':Settings2,
-  'Physical source review':PanelTop,
-};
-export function PageHeading({ eyebrow, title, description, children }) {
-  const Icon = pageIconMap[title] || FileText;
-  return <div className="page-heading"><div className="page-heading-copy">
-    {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-    <div className="page-title-row">
-      <span className="page-icon" aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>
-      <div><h1 tabIndex={-1}>{title}</h1>{description && <p>{description}</p>}</div>
-    </div>
+// Page header (DESIGN.md "Page header"): the title and an optional one-line
+// description on the left, page actions on the right. No eyebrow and no page
+// icon: the top bar's breadcrumb already says where the page sits. `eyebrow`
+// is still accepted so existing pages need no change, but it is not shown.
+export function PageHeading({ title, description, children }) {
+  return <div className="page-heading ds"><div className="page-heading-copy">
+    <h1 tabIndex={-1}>{title}</h1>{description && <p>{description}</p>}
   </div>{children && <div className="heading-actions">{children}</div>}</div>;
 }
 export function Stat({ label, value, detail, tone = '' }) { return <div className={`stat-card ${tone}`}><div className="stat-top">{label}</div><strong>{value}</strong>{detail && <p>{detail}</p>}</div>; }

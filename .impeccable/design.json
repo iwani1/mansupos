@@ -103,6 +103,10 @@
         "displayName": "Page",
         "purpose": "Page h1; 20px on phones."
       },
+      "page-compact": {
+        "displayName": "Page (phone)",
+        "purpose": "Page h1 at 640px and below."
+      },
       "section": {
         "displayName": "Section",
         "purpose": "Panel and dialog titles."

@@ -78,7 +78,7 @@ function MobileTabBar({ allowed, page, navigate, onMore, hidden }) {
     has('returns') ? { id: 'returns', label: 'Returns', icon: Undo2 } : has('shifts') && { id: 'shifts', label: 'Drawer', icon: Banknote },
   ].filter(Boolean);
   const inTabs = tabs.some(t => t.id === page);
-  return <nav className="mobile-tabbar" aria-label="Main pages" hidden={hidden}>
+  return <nav className="mobile-tabbar ds" aria-label="Main pages" hidden={hidden}>
     {tabs.map(t => <button key={t.id} type="button" data-tab={t.id} className={page === t.id ? 'active' : ''} aria-current={page === t.id ? 'page' : undefined} onClick={() => navigate(t.id)}><t.icon size={21} strokeWidth={1.8} aria-hidden="true" /><span>{t.label}</span></button>)}
     <button type="button" data-tab="more" className={inTabs ? '' : 'active'} onClick={onMore} aria-label="More pages"><Menu size={21} strokeWidth={1.8} aria-hidden="true" /><span>More</span></button>
   </nav>;
@@ -97,7 +97,7 @@ export default function App() {
   useEffect(()=>{try{localStorage.setItem('mansu-nav-collapsed', String(collapsed));}catch{}},[collapsed]);
   useEffect(()=>{
     if(!accountMenu&&!alertsOpen)return;
-    const close=event=>{if(event.key==='Escape'){setAccountMenu(false);setAlertsOpen(false);}};
+    const close=event=>{if(event.key==='Escape'){document.querySelector('.topbar [aria-expanded="true"]')?.focus();setAccountMenu(false);setAlertsOpen(false);}};
     const outside=event=>{if(!event.target.closest('.topbar-popover-area')){setAccountMenu(false);setAlertsOpen(false);}};
     document.addEventListener('keydown',close);document.addEventListener('pointerdown',outside);
     return()=>{document.removeEventListener('keydown',close);document.removeEventListener('pointerdown',outside);};
@@ -214,12 +214,12 @@ export default function App() {
   return <div className={`app-shell ${collapsed ? 'is-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content" inert={sidebar}>Skip to content</a>
     {sidebar&&<div className="sidebar-scrim" aria-hidden="true" onClick={()=>setSidebar(false)}/>}
-    <WorkspaceSidebar allowed={allowed} page={page} navigate={navigate} open={sidebar} drawerRef={drawerRef} collapsed={collapsed} onToggleCollapsed={()=>setCollapsed(value=>!value)} config={config} user={user} sales={sales} isDemo={isDemo} installPrompt={installPrompt} installed={installed} installApp={()=>{setSidebar(false);installApp();}} setHelp={()=>{setSidebar(false);setProfile(false);setHelp(true);}} profile={profile} setProfile={setProfile} setPasswordOpen={setPasswordOpen} logout={logout} />
+    <WorkspaceSidebar allowed={allowed} page={page} navigate={navigate} open={sidebar} onClose={()=>setSidebar(false)} drawerRef={drawerRef} collapsed={collapsed} onToggleCollapsed={()=>setCollapsed(value=>!value)} config={config} user={user} sales={sales} isDemo={isDemo} installPrompt={installPrompt} installed={installed} installApp={()=>{setSidebar(false);installApp();}} setHelp={()=>{setSidebar(false);setProfile(false);setHelp(true);}} profile={profile} setProfile={setProfile} setPasswordOpen={setPasswordOpen} logout={logout} />
     <div className="main-shell" inert={sidebar}>
       <WorkspaceHeader currentNav={currentNav} onOpenMenu={()=>setSidebar(true)} open={sidebar} onSearch={openProductSearch} onCommand={()=>setCommandOpen(true)} badgeTone={badgeTone} badgeLabel={badgeLabel} isDemo={isDemo} config={config} user={user} sales={sales} catalog={catalog} installPrompt={installPrompt} installed={installed} installApp={installApp} onHelp={()=>setHelp(true)} alertsOpen={alertsOpen} setAlertsOpen={setAlertsOpen} accountMenu={accountMenu} setAccountMenu={setAccountMenu} onNavigate={navigate} onPassword={()=>{setPasswordOpen(true);setAccountMenu(false);}} logout={logout} />
-      {isDemo&&<div className="demo-banner" role="region" aria-label="Demo environment notice"><span><span className="demo-banner-icon"><ShieldCheck size={14}/></span><strong>Demo mode</strong><span>No live orders or payments are created.</span></span><button onClick={()=>navigate('connection')}>Connect your store<ArrowRight size={14}/></button></div>}
-      {config.liveReadOnly&&<div className="demo-banner" role="region" aria-label="Live catalogue read-only notice"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Live catalogue · no checkout</strong><span>No orders or payments can be recorded. Do not release goods using this POS.</span></span></div>}
-      {config.onlineBridgeQuarantined&&<div className="demo-banner" role="alert"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Original online attempt requires review</strong><span>The reservation bridge is disabled and all checkout writes are locked on this ledger. Do not use legacy order creation or collect cash.</span></span></div>}
+      {isDemo&&<div className="demo-banner ds" role="region" aria-label="Demo environment notice"><span><span className="demo-banner-icon"><ShieldCheck size={14}/></span><strong>Demo mode</strong><span>No live orders or payments are created.</span></span><button onClick={()=>navigate('connection')}>Connect your store<ArrowRight size={14}/></button></div>}
+      {config.liveReadOnly&&<div className="demo-banner ds" role="region" aria-label="Live catalogue read-only notice"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Live catalogue · no checkout</strong><span>No orders or payments can be recorded. Do not release goods using this POS.</span></span></div>}
+      {config.onlineBridgeQuarantined&&<div className="demo-banner ds" role="alert"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Original online attempt requires review</strong><span>The reservation bridge is disabled and all checkout writes are locked on this ledger. Do not use legacy order creation or collect cash.</span></span></div>}
       {(offline||connectionRecheck)&&<div className="offline-banner" role="alert"><WifiOff size={18}/><span>{offline?<><strong>Device offline.</strong> Current stock cannot be checked. Do not take payment or release goods; reconnect and refresh first.</>:<><strong>Reconnected · verifying stock.</strong> Do not take payment or release goods until the current catalogue is confirmed. <button className="offline-refresh" onClick={()=>refresh(true)} disabled={refreshing}>{refreshing?'Checking…':'Retry refresh'}</button></>}</span></div>}
       {/* eslint-disable-next-line react-hooks/purity -- the billing banner counts days left from the time of this render */}
       {config.platformShop&&config.platformBilling&&(()=>{const b=config.platformBilling;const left=b.until?Math.ceil((Date.parse(b.until)-Date.now())/86400000):null;const when=iso=>iso?new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'long'}):'';
@@ -269,7 +269,7 @@ export default function App() {
           {page==='connection'&&<Connection config={config} catalog={catalog} refresh={refresh} notify={notify} user={user}/>}
         </>)}
         </Suspense>
-      </main><MobileTabBar allowed={allowed} page={page} navigate={navigate} onMore={()=>setSidebar(true)} hidden={sidebar}/><footer className="app-footer"><span>{config.platformShop?config.businessName:'MansuTRENDZGH'} <span>·</span> {config.platformShop?'Mansu POS':'POS workspace'}</span><span><ShieldCheck size={12}/>{isDemo?'Isolated demo environment':config.liveReadOnly?'Live catalogue · checkout locked':`${config.mode} environment`}<span>·</span>GHS</span></footer>
+      </main><MobileTabBar allowed={allowed} page={page} navigate={navigate} onMore={()=>setSidebar(true)} hidden={sidebar}/><footer className="app-footer ds"><span>{config.platformShop?config.businessName:'MansuTRENDZGH'} <span>·</span> {config.platformShop?'Mansu POS':'POS workspace'}</span><span><ShieldCheck size={12}/>{isDemo?'Isolated demo environment':config.liveReadOnly?'Live catalogue · checkout locked':`${config.mode} environment`}<span>·</span>GHS</span></footer>
     </div>
     {commandOpen&&<WorkspaceCommandMenu allowed={allowed} onNavigate={navigate} onSearchProducts={openProductSearch} onClose={()=>setCommandOpen(false)}/>}
     {pending&&<Checkout sale={pending} config={config} onClose={()=>{setPending(null);refresh();if(config.onlineBridgeEnabled && pending.onlineBridge)notify('Inspect the original Woo attempt in Sales. Cash custody may be unresolved; never retry payment or issue a receipt without verification.', 'error');else if(config.mode!=='demo')notify('Unpaid order saved in Sales. Do not release goods until the full payment is verified and recorded.');}} onPaid={paid} notify={notify}/>}

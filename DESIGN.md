@@ -40,6 +40,11 @@ typography:
     fontSize: "24px"
     fontWeight: 700
     lineHeight: 1.25
+  page-compact:
+    fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
+    fontSize: "20px"
+    fontWeight: 700
+    lineHeight: 1.25
   section:
     fontFamily: "Manrope, system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
     fontSize: "18px"
@@ -188,10 +193,10 @@ components:
 > file is corrected. Change MASTER.md first, then this file, in the same commit. Page-specific rules
 > live in `design-system/mansutrendz-pos/pages/` and override both for that page only.
 >
-> **Implementation status:** the direction is approved but **not yet built**. The shipped CSS still
-> follows the earlier stacked themes. See [Implementation status](#implementation-status) at the end
-> for every token's current value and the files that must change. Until that migration lands, new
-> code uses the tokens in this file, never the legacy values.
+> **Implementation status:** the direction is approved and **partly built**. The app shell and every
+> page header now use it (`src/tokens.css`, `src/shell.css`); page bodies, the register and dialogs
+> still follow the earlier stacked themes. See [Implementation status](#implementation-status) at the
+> end. New code uses the tokens in this file, never the legacy values.
 
 ## Overview
 
@@ -269,7 +274,7 @@ A near-neutral, very slightly warm palette with one saturated brand accent and t
 
 **Grid and rhythm.** A 4px base with the spacing scale `1`–`12` (4, 8, 12, 16, 20, 24, 32, 40, 48px). Every gap, margin and padding is one of these.
 
-**App shell.** A 240px white sidebar (collapsible to a 64px icon rail) with role-filtered, collapsible groups; a 56px top bar with breadcrumb, command search (Ctrl K), status chip, alerts and account; content on the canvas with 24px page padding (16px on phones). Page header = h1 + optional one-line description on the left, page actions on the right. Every page has its own URL.
+**App shell.** A 240px white sidebar (collapsible to a 64px icon rail) with role-filtered, collapsible groups; a 56px top bar with breadcrumb, command search (Ctrl K), status chip, alerts and account; content on the canvas with 24px page padding (16px on phones). Page header = h1 + optional one-line description on the left, page actions on the right. Every page has its own URL. The sidebar runs brand row → store row → a quiet secondary "Open register" button → grouped directory → Help and account. Alerts and account open as popovers; Escape returns focus to the trigger; "Refresh app" sits in the account menu because a reload clears an unsaved cart.
 
 **Register.** Catalogue (flexible) + cart (380px; 420px at ≥1600px). One toolbar row (search, scan, view toggle), category chips below, then a product grid of `auto-fill, minmax(176px, 1fr)` with square thumbnails, which gives at least two full rows at 1366×768. The cart is full height with the total and the charge button pinned at the bottom; the total is visible at every viewport height.
 
@@ -396,6 +401,8 @@ Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour,
 - **Don't** introduce a colour, radius, font or spacing value that is not in this file.
 
 ## Implementation status
+
+**Built and conforming (4 Dec 2026): the app shell and page headers.** `src/tokens.css` (imported first) holds exactly the frontmatter tokens. Eight token names (`brand`, `brand-ink`, `brand-soft`, `surface`, `ink`, `muted`, `line`, `danger`) still carry legacy values in the older sheets, so their new values apply only inside elements with the `ds` class. A region migrates by adding `ds` and moving its rules onto the tokens. Opted in so far: sidebar and drawer, top bar with the alerts and account popovers, page switcher (Ctrl K), demo and read-only strip, footer, phone tab bar, and `PageHeading` (eyebrows and page icons are no longer rendered). The styling lives in `src/shell.css`, imported last. The detector reports 0 findings on the shell files; `test:a11y`, `test:design`, `test:browser` and the unit tests pass on an isolated demo. Structure for the sidebar and the alerts popover was adapted from two 21st.dev references (wensity/sidebar, navedux/illos-notifications-popover), rebuilt in plain React with no new dependencies. Everything below still describes the page bodies, the register and the dialogs.
 
 Audited 4 Dec 2026 against the shipped code (see `docs/UI-AUDIT-2026-12-04.md`) and re-scanned in the `/impeccable document` refresh the same day: no source changes since, seven `:root` token blocks across five stylesheets (`styles.css` ×3, `workspace-redesign.css`, `register-studio.css`, `counter-system.css`, `mobile.css`), and the detector's 587 off-system values still stand. **Status: not conforming.** The app loads six global stylesheets in order (`src/main.jsx`: `styles.css` → `studio.css` → `workspace-redesign.css` → `mobile.css` → `register-studio.css` → `counter-system.css`), and the later sheets override the earlier ones. The values below are what renders today; they are legacy values to remove, **not** tokens.
 

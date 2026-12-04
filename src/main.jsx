@@ -1,12 +1,14 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import './tokens.css';
 import './styles.css';
 import './studio.css';
 import './workspace-redesign.css';
 import './mobile.css';
 import './register-studio.css';
 import './counter-system.css';
+import './shell.css';
 
 const root = createRoot(document.getElementById('root'));
 if (window.mansuDesktop) {
