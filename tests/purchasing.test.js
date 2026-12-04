@@ -137,6 +137,24 @@ test('a line WooCommerce rejects is reported and only that line is posted on ret
   assert.equal(h.api.state.stock[21], 2);
 });
 
+test('finishing an incomplete delivery does not reopen an order that was closed short', async t => {
+  const h = await harness(t);
+  const { id, order } = await approvedOrder(h);
+  await h.request(`/purchase-orders/${id}/action`, { method: 'POST', token: h.owner, body: { action: 'approve' } });
+  const [tee, dress] = order.items.sort((a, b) => a.name.localeCompare(b.name));
+  h.api.state.failFor = 21;
+  const body = { key: randomUUID(), lines: [{ itemId: tee.id, received: 3 }, { itemId: dress.id, received: 2 }] };
+  assert.equal((await h.request(`/purchase-orders/${id}/receive`, { method: 'POST', token: h.manager, body })).data.order.status, 'partially_received');
+  const closed = await h.request(`/purchase-orders/${id}/action`, { method: 'POST', token: h.manager, body: { action: 'close', reason: 'Supplier out of stock' } });
+  assert.equal(closed.data.order.status, 'received');
+  const closedAt = h.db.prepare('SELECT closed_at FROM purchase_orders WHERE id=?').get(id).closed_at;
+  const retry = await h.request(`/purchase-orders/${id}/receive`, { method: 'POST', token: h.manager, body });
+  assert.equal(retry.data.receipt.status, 'posted');
+  assert.equal(h.api.state.stock[21], 2, 'the goods that arrived are still added');
+  assert.equal(retry.data.order.status, 'received', 'the order stays closed');
+  assert.equal(h.db.prepare('SELECT closed_at FROM purchase_orders WHERE id=?').get(id).closed_at, closedAt);
+});
+
 test('reorder suggestions count stock already on order', async t => {
   const h = await harness(t);
   let overview = (await h.request('/purchasing/overview', { token: h.manager })).data;

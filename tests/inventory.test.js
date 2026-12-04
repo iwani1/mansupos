@@ -43,6 +43,7 @@ test('stock pools count shared parent stock once and classify low/out/untracked'
   assert.equal(rows.length, 4);
   assert.deepEqual(rows.map(r => [r.key, r.status]), [['1:0', 'low'], ['2:0', 'ok'], ['3:31', 'out'], ['3:32', 'untracked']]);
   assert.equal(rows[1].priceEditable, false);
+  assert.deepEqual(rows[1].sharedVariationIds, [21, 22], 'the shared pool knows which options sell from it');
 });
 
 function fakeWoo() {

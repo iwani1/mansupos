@@ -213,13 +213,23 @@ test('the Starter plan limits features and staff', async t => {
   assert.equal(config.productWritesEnabled, false);
   assert.equal(config.returnsEnabled, false);
   assert.equal(config.maxStaff, 3);
+  const ids = [];
   for (const n of [1, 2, 3]) {
     const res = await h.call(s.host, '/api/staff', { method: 'POST', origin: s.origin, token: s.token, body: { name: `Staff ${n}`, username: `staff${n}`, role: 'cashier', password: 'cashier-passphrase-123' } });
     assert.equal(res.status, 201, JSON.stringify(res.data));
+    ids.push(res.data.user.id);
   }
   const fourth = await h.call(s.host, '/api/staff', { method: 'POST', origin: s.origin, token: s.token, body: { name: 'Staff 4', username: 'staff4', role: 'cashier', password: 'cashier-passphrase-123' } });
   assert.equal(fourth.status, 403);
   assert.equal(fourth.data.code, 'PLAN_LIMIT');
+  // Swapping someone out is fine; bringing them back over the cap is not.
+  const status = (id, active) => h.call(s.host, `/api/staff/${id}/status`, { method: 'POST', origin: s.origin, token: s.token, body: { active } });
+  assert.equal((await status(ids[0], false)).status, 200);
+  assert.equal((await h.call(s.host, '/api/staff', { method: 'POST', origin: s.origin, token: s.token, body: { name: 'Staff 4', username: 'staff4', role: 'cashier', password: 'cashier-passphrase-123' } })).status, 201);
+  const back = await status(ids[0], true);
+  assert.equal(back.status, 403);
+  assert.equal(back.data.code, 'PLAN_LIMIT');
+  assert.equal((await status(ids[1], true)).status, 200, 'an already active account is unaffected');
   h.platform.registry.setBilling(s.id, { plan: 'growth' }, 'test');
   assert.equal((await h.session(s)).inventoryWritesEnabled, true);
 });

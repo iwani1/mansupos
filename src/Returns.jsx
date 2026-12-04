@@ -6,6 +6,13 @@ import './stock-control.css';
 import './product-editor.css';
 import './purchasing.css';
 
+// Same as the server: returning every unit refunds exactly the line's paid total.
+const lineRefund = (l, qty) => {
+  const paid = l.linePaid ?? l.unitRefund * l.sold;
+  const before = Math.min(l.sold, l.returned || 0), after = Math.min(l.sold, before + qty);
+  return Math.floor(paid * after / l.sold) - Math.floor(paid * before / l.sold);
+};
+
 const DISPOSITIONS = [
   ['restock', 'Back on sale', 'Added to website and shop stock now'],
   ['quarantine', 'Check first', 'Kept aside; decide later'],
@@ -80,7 +87,7 @@ function NewReturn({ canWrite, notify, onDone }) {
     } catch (e) { notify(e.message, 'error'); }
   }
   const chosen = info ? info.lines.map(l => ({ ...l, ...rows[`${l.productId}:${l.variationId}`] })).filter(l => l.qty > 0) : [];
-  const total = Math.min(chosen.reduce((t, l) => t + l.unitRefund * l.qty, 0), info ? info.sale.total - info.sale.refunded : 0);
+  const total = Math.min(chosen.reduce((t, l) => t + lineRefund(l, l.qty), 0), info ? info.sale.total - info.sale.refunded : 0);
   const cash = info?.sale.paymentMethod === 'cash';
   const drawerShort = cash && info?.drawerCash != null && info.drawerCash < total;
   const noShift = cash && total > 0 && info?.shiftRequired && !info?.shiftOpen;
@@ -124,7 +131,7 @@ function NewReturn({ canWrite, notify, onDone }) {
             {Array.from({ length: l.returnable + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}</select></td>
           <td><select className="select" aria-label={`What happens to ${label(l)}`} value={row.disposition} disabled={!row.qty || busy} onChange={e => setRows(r => ({ ...r, [k]: { ...r[k], disposition: e.target.value } }))}>
             {DISPOSITIONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>{row.qty > 0 && <small>{DISPOSITIONS.find(d => d[0] === row.disposition)[2]}</small>}</td>
-          <td className="right tabular">{row.qty ? money(l.unitRefund * row.qty) : ''}</td>
+          <td className="right tabular">{row.qty ? money(lineRefund(l, row.qty)) : ''}</td>
         </tr>; })}
       </tbody></table></div>
       <div className="po-grid">

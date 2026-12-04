@@ -125,7 +125,7 @@ export class PurchasingService {
     return this.poView(row);
   }
   nextNumber(prefix, table) {
-    const last = this.db.prepare(`SELECT number FROM ${table} WHERE number LIKE ? ORDER BY number DESC LIMIT 1`).get(`${prefix}-%`)?.number;
+    const last = this.db.prepare(`SELECT number FROM ${table} WHERE number LIKE ? ORDER BY length(number) DESC, number DESC LIMIT 1`).get(`${prefix}-%`)?.number;
     return `${prefix}-${String((last ? Number(last.split('-')[1]) : 0) + 1).padStart(5, '0')}`;
   }
   saveOrder(user, input, id = null) {
@@ -254,8 +254,12 @@ export class PurchasingService {
     this.tx(() => {
       this.db.prepare('UPDATE goods_receipts SET status=? WHERE id=?').run(failures.length ? 'incomplete' : 'posted', receipt.id);
       const totals = this.db.prepare('SELECT SUM(qty_ordered) AS ordered, SUM(MIN(qty_received, qty_ordered)) AS received, SUM(qty_received) AS any_received FROM purchase_order_items WHERE po_id=?').get(poId);
-      const status = totals.received >= totals.ordered ? 'received' : totals.any_received > 0 ? 'partially_received' : po.status;
-      this.db.prepare('UPDATE purchase_orders SET status=?,updated_at=?,closed_at=CASE WHEN ?=\'received\' THEN ? ELSE closed_at END WHERE id=?').run(status, now(), status, now(), poId);
+      // Re-read: a retried delivery must not reopen an order that was closed
+      // short or cancelled after the first attempt.
+      const current = this.db.prepare('SELECT status FROM purchase_orders WHERE id=?').get(poId).status;
+      const status = !OPEN_FOR_RECEIVING.includes(current) ? current
+        : totals.received >= totals.ordered ? 'received' : totals.any_received > 0 ? 'partially_received' : current;
+      this.db.prepare('UPDATE purchase_orders SET status=?,updated_at=?,closed_at=CASE WHEN ?=\'received\' AND closed_at IS NULL THEN ? ELSE closed_at END WHERE id=?').run(status, now(), status, now(), poId);
       this.log(user, 'goods_receipt.posted', { receipt: receipt.number, po: po.number, failed: failures.length });
     });
     return { receipt: this.receiptView(this.db.prepare('SELECT * FROM goods_receipts WHERE id=?').get(receipt.id)), order: this.order(poId), failures };
