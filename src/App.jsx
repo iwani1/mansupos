@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { ClipboardCheck, ShoppingBag, ReceiptText, Package, ChartNoAxesCombined, Users, ArrowRight, Store, ShieldCheck, LockKeyhole, LoaderCircle, Banknote, ScrollText, Download, WifiOff, LayoutDashboard, Tags, Boxes, Settings2, Truck, Undo2, Menu, MessageSquareText } from 'lucide-react';
+import { ShoppingBag, ReceiptText, ChartNoAxesCombined, ArrowRight, ShieldCheck, LockKeyhole, LoaderCircle, Download, WifiOff, LayoutDashboard, Tags, Boxes, Settings2, Truck, Undo2, Menu, MessageSquareText, Handshake, Shirt, PackageCheck, ClipboardList, LifeBuoy, Scale, Contact, Wallet, ListChecks, ScanBarcode, Award, FileSearch, UserCog, History, CreditCard, Wrench } from 'lucide-react';
 import { api, setSessionToken } from './api.js';
 import Register from './Register.jsx';
 import Overview from './Overview.jsx';
@@ -42,29 +42,29 @@ const FullLaunchReadinessPanel = lazy(() => import('./FullLaunchReadinessPanel.j
 const navigation = [
   { id:'overview', label:'Overview', short:'Home', icon:LayoutDashboard, group:'Workspace', roles:['owner','manager'] },
   { id:'register', label:'Point of sale', short:'Sell', icon:ShoppingBag, group:'Workspace' },
-  { id:'wholesale', label:'Wholesale management', short:'Wholesale', icon:Store, group:'Workspace', roles:['owner','manager'] },
-  { id:'products', label:'Products', short:'Products', icon:Package, group:'Catalogue' },
+  { id:'wholesale', label:'Wholesale management', short:'Wholesale', icon:Handshake, group:'Workspace', roles:['owner','manager'] },
+  { id:'products', label:'Products', short:'Products', icon:Shirt, group:'Catalogue' },
   { id:'categories', label:'Categories', short:'Categories', icon:Tags, group:'Catalogue' },
   { id:'inventory', label:'Inventory', short:'Stock', icon:Boxes, group:'Catalogue' },
-  { id:'stockControl', label:'Stock control', short:'Restock', icon:ClipboardCheck, group:'Catalogue', roles:['owner','manager'] },
+  { id:'stockControl', label:'Stock control', short:'Restock', icon:PackageCheck, group:'Catalogue', roles:['owner','manager'] },
   { id:'purchasing', label:'Purchasing', short:'Buying', icon:Truck, group:'Catalogue', roles:['owner','manager'], hideReadOnly:true },
   { id:'stockSafety', label:'Stock safety review', short:'Audit stock', icon:ShieldCheck, group:'Catalogue', roles:['owner','manager'], liveOnly:true, merchantOnly:true },
   { id:'sales', label:'Sales history', short:'Sales', icon:ReceiptText, group:'Operations' },
-  { id:'orders', label:'Orders', short:'Orders', icon:ScrollText, group:'Operations' },
+  { id:'orders', label:'Orders', short:'Orders', icon:ClipboardList, group:'Operations' },
   { id:'returns', label:'Customer returns', short:'Returns', icon:Undo2, group:'Operations', roles:['owner','manager'], hideReadOnly:true },
-  { id:'recovery', label:'Recovery queue', short:'Review', icon:ShieldCheck, group:'Operations', roles:['owner','manager'] },
-  { id:'paymentReconciliation', label:'Payment reconciliation', short:'Payments', icon:Banknote, group:'Operations', roles:['owner','manager'], merchantOnly:true },
-  { id:'customers', label:'Customers', short:'Buyers', icon:Users, group:'Operations', roles:['owner','manager'] },
-  { id:'shifts', label:'Shifts & drawer', short:'Drawer', icon:Banknote, group:'Operations' },
-  { id:'operations', label:'Daily staff operations', short:'Daily duties', icon:ShieldCheck, group:'Operations' },
-  { id:'physicalCounts', label:'Physical stock counts', short:'Recount', icon:ClipboardCheck, group:'Operations', liveOnly:true, merchantOnly:true },
-  { id:'weeklyScorecard', label:'Weekly staff scorecard', short:'Team score', icon:Users, group:'Operations', roles:['owner','manager'] },
+  { id:'recovery', label:'Recovery queue', short:'Review', icon:LifeBuoy, group:'Operations', roles:['owner','manager'] },
+  { id:'paymentReconciliation', label:'Payment reconciliation', short:'Payments', icon:Scale, group:'Operations', roles:['owner','manager'], merchantOnly:true },
+  { id:'customers', label:'Customers', short:'Buyers', icon:Contact, group:'Operations', roles:['owner','manager'] },
+  { id:'shifts', label:'Shifts & drawer', short:'Drawer', icon:Wallet, group:'Operations' },
+  { id:'operations', label:'Daily staff operations', short:'Daily duties', icon:ListChecks, group:'Operations' },
+  { id:'physicalCounts', label:'Physical stock counts', short:'Recount', icon:ScanBarcode, group:'Operations', liveOnly:true, merchantOnly:true },
+  { id:'weeklyScorecard', label:'Weekly staff scorecard', short:'Team score', icon:Award, group:'Operations', roles:['owner','manager'] },
   { id:'reports', label:'Reports & analytics', short:'Reports', icon:ChartNoAxesCombined, group:'Operations', roles:['owner','manager'] },
-  { id:'instore', label:'Physical source review', short:'Source', icon:Package, group:'Operations', liveOnly:true, merchantOnly:true },
-  { id:'staff', label:'Staff & permissions', short:'Staff', icon:Users, group:'Administration', roles:['owner'] },
-  { id:'audit', label:'Audit log', short:'Audit', icon:ScrollText, group:'Administration', roles:['owner'] },
-  { id:'billing', label:'Billing', short:'Billing', icon:Banknote, group:'Administration', roles:['owner'], platformOnly:true },
-  { id:'setup', label:'Shop setup', short:'Setup', icon:Settings2, group:'Administration', roles:['owner'], platformOnly:true },
+  { id:'instore', label:'Physical source review', short:'Source', icon:FileSearch, group:'Operations', liveOnly:true, merchantOnly:true },
+  { id:'staff', label:'Staff & permissions', short:'Staff', icon:UserCog, group:'Administration', roles:['owner'] },
+  { id:'audit', label:'Audit log', short:'Audit', icon:History, group:'Administration', roles:['owner'] },
+  { id:'billing', label:'Billing', short:'Billing', icon:CreditCard, group:'Administration', roles:['owner'], platformOnly:true },
+  { id:'setup', label:'Shop setup', short:'Setup', icon:Wrench, group:'Administration', roles:['owner'], platformOnly:true },
   { id:'feedback', label:'Feedback & support', short:'Feedback', icon:MessageSquareText, group:'Administration', platformOnly:true },
   { id:'connection', label:'Settings & connection', short:'Settings', icon:Settings2, group:'Administration' },
 ];
@@ -75,7 +75,7 @@ function MobileTabBar({ allowed, page, navigate, onMore, hidden }) {
     has('register') && { id: 'register', label: 'Sell', icon: ShoppingBag },
     has('sales') && { id: 'sales', label: 'Sales', icon: ReceiptText },
     has('stockControl') ? { id: 'stockControl', label: 'Stock', icon: Boxes } : has('inventory') && { id: 'inventory', label: 'Stock', icon: Boxes },
-    has('returns') ? { id: 'returns', label: 'Returns', icon: Undo2 } : has('shifts') && { id: 'shifts', label: 'Drawer', icon: Banknote },
+    has('returns') ? { id: 'returns', label: 'Returns', icon: Undo2 } : has('shifts') && { id: 'shifts', label: 'Drawer', icon: Wallet },
   ].filter(Boolean);
   const inTabs = tabs.some(t => t.id === page);
   return <nav className="mobile-tabbar" aria-label="Main pages" hidden={hidden}>

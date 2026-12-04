@@ -150,7 +150,7 @@ html main :is(.stock-tabs, .instore-tabs) button:hover { border-color: var(--cou
 html main :is(.stock-tabs, .instore-tabs) button.selected { background: var(--sys-ink); border-color: var(--sys-ink); color: #fff; }
 
 /* Sheets and tables */
-html main .stock-control .stock-filters { padding: 0; border: 0; background: none; box-shadow: none; }
+html main .stock-control .stock-filters { padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
 html main .surface { border-color: var(--sys-line); border-radius: var(--counter-radius); box-shadow: none; }
 html main .records-surface { overflow: hidden; }
 html main .surface .section-heading h2 { font-family: var(--counter-display); font-size: 24px; font-weight: 500; letter-spacing: -.2px; }
@@ -165,10 +165,6 @@ html main .table-footer { border-top-color: var(--sys-line); }
 html main .empty-state h3, html main .empty-state strong { font-family: var(--counter-display); font-weight: 500; font-size: 20px; }
 
 /* Overview */
-html main .overview-intro { background: var(--sys-ink); color: var(--sys-on-ink); border: 0; border-radius: var(--counter-radius); }
-html main .overview-intro .eyebrow { color: var(--sys-on-ink-muted); text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 700; }
-html main .overview-intro h2 { font-family: var(--counter-display); font-weight: 500; font-size: 30px; color: var(--sys-on-ink); letter-spacing: -.2px; }
-html main .overview-intro p, html main .overview-intro > span { color: var(--sys-on-ink-muted); }
 html main .overview-metrics { border: 1px solid var(--sys-line); border-radius: var(--counter-radius); background: var(--sys-sheet); overflow: hidden; }
 html main .overview-metric { background: var(--sys-sheet); border-top: 0; }
 html main .overview-metric > span { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--sys-muted); }
@@ -214,6 +210,51 @@ html .stock-type-switch { border-radius: 10px; }
 html .stock-type-switch button.selected { background: var(--counter-ink); }
 
 
+/* ============ Refinement pass ============
+   One rule for type: Bodoni Moda sets page titles, dialog titles and money;
+   everything that organises a page (section headings, labels, table heads,
+   counts inside tables) uses the interface face. Labels are sentence case;
+   only the side menu's group names stay in small capitals. Coloured edges
+   on notices and cards were a second, competing accent: borders are one
+   even line, and tone comes from the fill and the icon. */
+html main .surface .section-heading h2 { font-family: inherit; font-size: 16px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: var(--sys-ink); }
+html main .surface .section-heading p { font-size: 12.5px; color: var(--sys-muted); }
+html main .empty-state h3, html main .empty-state strong { font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+html main :is(.page-heading, .surface .section-heading) .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sys-muted); }
+html main :is(.stats-grid .stat-card .stat-top, .catalogue-strip span, .overview-metric > span) { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sys-muted); }
+html main th { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--sys-muted); }
+html .stock-control .stock-qty { font-family: inherit; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Notices and banners: one even border in the tone's own colour. */
+html :is(main, .modal) .notice { border-left: 1px solid #e5e7e3; }
+html :is(main, .modal) .notice.warning { border-left-color: #f0dfb6; }
+html :is(main, .modal) .notice.error { border-left-color: #f0d5d5; }
+html :is(main, .modal) .notice.success { border-left-color: #d4e8d9; }
+html main :is(.connection-hero, .order-queue-banner, .instore-source) { border-left: 1px solid var(--sys-line); border-radius: var(--counter-radius); }
+html main .shift-strip { border-left-width: 1px; border-radius: var(--counter-radius); }
+
+/* Inline links: ink, underlined, never a third accent colour. */
+html main .text-button { color: var(--sys-ink); text-decoration: underline; text-decoration-color: var(--sys-line-strong); text-underline-offset: 3px; }
+html main .text-button:hover:not(:disabled) { text-decoration-color: currentColor; }
+
+/* Wholesale steps: a readable progress line, current step in ink. */
+html main .wholesale-steps li { min-height: 44px; border: 1px solid var(--sys-line); border-radius: 10px; background: var(--sys-sheet); color: var(--sys-muted); font: 700 12px/1.3 inherit; font-family: inherit; }
+html main .wholesale-steps li span { font: 600 13px/1.3 inherit; font-family: inherit; }
+html main .wholesale-steps li.current { border-color: var(--sys-ink); background: var(--sys-sheet); color: var(--sys-ink); }
+html main .wholesale-steps li.done { border-color: #c9dccf; }
+
+/* Shifts: the opening form with its procedure beside it. */
+html main .shift-opening { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+html main .shift-opening .shift-open-panel { max-width: none; margin-bottom: 0; }
+html main .shift-brief { padding: 20px 22px; border: 1px solid var(--sys-line); border-radius: var(--counter-radius); background: var(--sys-ground); }
+html main .shift-brief .eyebrow { font-size: 12px; font-weight: 600; color: var(--sys-muted); }
+html main .shift-brief h2 { margin: 2px 0 14px; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+html main .shift-brief ol { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+html main .shift-brief li { display: grid; gap: 3px; }
+html main .shift-brief ol strong { font-size: 13px; font-weight: 700; color: var(--sys-ink); }
+html main .shift-brief li span { font-size: 13px; line-height: 1.5; color: var(--sys-muted); }
+@media (max-width: 900px) { html main .shift-opening { grid-template-columns: 1fr; } }
+
 /* ============ iPhone held upright ============ */
 @media (max-width: 640px) {
   html main .page-heading { padding-bottom: 12px; }
@@ -224,7 +265,7 @@ html .stock-type-switch button.selected { background: var(--counter-ink); }
   html main :is(.stock-tabs, .instore-tabs) { flex-wrap: wrap; overflow: visible; }
   html main :is(.stock-tabs, .instore-tabs) button { min-height: 40px; padding: 0 14px; }
   html .stock-control .stock-sync-strip { display: none; }
-  html .stock-control .stock-mobile-qty strong { font-family: var(--counter-display); font-size: 22px; font-weight: 500; }
+  html .stock-control .stock-mobile-qty strong { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
   html .modal-header h2 { font-size: 22px; }
   html .mobile-tabbar { background: rgb(255 255 255 / .96); border-top-color: var(--sys-line); backdrop-filter: blur(10px); }
   html .mobile-tabbar button { color: var(--sys-muted); }
