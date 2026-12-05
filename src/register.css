@@ -111,9 +111,9 @@ html .app-shell .register-page.ds .product-card:not(:disabled):active { transfor
 html .app-shell .register-page.ds .product-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 html .app-shell .register-page.ds .product-card.in-cart { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 html .app-shell .register-page.ds .product-card:disabled { cursor: not-allowed; }
-html .app-shell .register-page.ds .product-photo-wrap { position: relative; height: auto; aspect-ratio: 1 / 1; border-radius: 0; background: var(--surface-sunken); overflow: hidden; }
+html .app-shell .register-page.ds .product-photo-wrap { position: relative; height: auto; aspect-ratio: 3 / 4; border-radius: 0; background: var(--surface-sunken); overflow: hidden; }
 html .app-shell .register-page.ds .product-photo-wrap .product-image { width: 100%; height: 100%; border-radius: 0; background: var(--surface-sunken); }
-html .app-shell .register-page.ds .product-photo-wrap img { width: 100%; height: 100%; object-fit: cover; transform: none; transition: none; }
+html .app-shell .register-page.ds .product-photo-wrap img { width: 100%; height: 100%; object-fit: cover; object-position: center top; transform: none; transition: none; }
 html .app-shell .register-page.ds .product-card:hover:not(:disabled) .product-image img { transform: none; }
 html .app-shell .register-page.ds .product-card.unavailable .product-photo-wrap img { filter: grayscale(1); opacity: .5; }
 html .app-shell .register-page.ds .in-cart-tag { position: absolute; top: var(--space-2); left: var(--space-2); right: auto; bottom: auto; z-index: 2; display: inline-flex; align-items: center; gap: var(--space-1); width: auto; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--ink); color: var(--surface); font: 600 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
@@ -407,7 +407,7 @@ html body .modal.ds.receipt-dialog .field-hint.center { display: flex; align-ite
   html .app-shell .main-content.register-main { padding-top: var(--space-4); padding-inline: var(--space-4); }
   html .app-shell .register-page.ds .catalog-search-row { flex-wrap: wrap; }
   html .app-shell .register-page.ds .catalog-search-row .search-field { flex: 1 1 100%; order: -1; }
-  html .app-shell .register-page.ds .scanner-button { order: 0; }
+  html .app-shell .register-page.ds .scanner-button { order: 0; width: auto; min-width: var(--control-lg); padding: 0 var(--space-4); }
   html .app-shell .register-page.ds .view-switch { order: 2; margin-left: auto; }
   html .app-shell .register-page.ds .catalog-search-row > .icon-button { order: 3; }
   html .app-shell .register-page.ds .scanner-button kbd { display: none; }
