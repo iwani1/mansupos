@@ -458,6 +458,7 @@ td small { font-size: 10px; line-height: 1.5; }
 .permission-card { padding: 18px 20px; }
 .shift-grid { gap: 15px; }.shift-open-panel { padding: 19px; }.shift-brief { padding: 21px; }
 .shift-brief h2 { font-size: 18px; }.shift-brief ol strong { font-size: 11px; }
+.shift-brief ol li { display: grid; gap: 2px; margin-bottom: 10px; }
 .instore-context { color: var(--muted); font-size: 11px; }.instore-context svg { color: var(--brand-ink); }
 .instore-tabs button.selected { color: var(--brand-ink); border-bottom-color: var(--brand); }
 .instore-source { border-left: 3px solid var(--sage); }
