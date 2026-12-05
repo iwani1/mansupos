@@ -7,8 +7,8 @@ import { normalizeItems } from './sale-inputs.js';
 import { localTransaction, saleEvent } from './sale-events.js';
 
 export { prepareSchema, paymentSchema, normalizeItems } from './sale-inputs.js';
-const methodNames = { cash: 'Cash', momo: 'Mobile Money (external)', card: 'Card (external terminal)' };
-const methodCodes = { cash: 'pos_cash', momo: 'pos_momo', card: 'pos_card' };
+const methodNames = { cash: 'Cash', momo: 'Mobile Money (external)', bank: 'Bank transfer (external)', card: 'Card (external terminal)' };
+const methodCodes = { cash: 'pos_cash', momo: 'pos_momo', bank: 'pos_bank', card: 'pos_card' };
 const money = value => Math.round(Number(value || 0) * 100);
 export const isSettled = status => ['paid', 'partially_refunded', 'refunded'].includes(status);
 const RECOVERY_WINDOW_MS = 15 * 60000;
@@ -123,7 +123,7 @@ function wholesalePaymentProblem(row, order) {
   if (records.length !== 1 || records[0].value !== 'externally-collected' ||
     !methodCodes[row.payment_method] || order.payment_method !== methodCodes[row.payment_method] ||
     !Number.isSafeInteger(row.tendered) || row.tendered < cents(order.total) ||
-    (row.payment_method !== 'cash' && (!row.payment_reference || order.transaction_id !== row.payment_reference))) {
+    (row.payment_method !== 'cash' && (order.transaction_id || '') !== (row.payment_reference || ''))) {
     return 'The paid wholesale order has no matching, fully verified POS payment record. Do not release goods; review it first.';
   }
   return '';
@@ -178,7 +178,7 @@ function retailPaymentProblem(row, order) {
   if (records.length !== 1 || records[0].value !== 'externally-collected' ||
       !methodCodes[row.payment_method] || order.payment_method !== methodCodes[row.payment_method] ||
       !Number.isSafeInteger(row.tendered) || row.tendered < cents(order.total) ||
-      (row.payment_method !== 'cash' && (!row.payment_reference || order.transaction_id !== row.payment_reference))) {
+      (row.payment_method !== 'cash' && (order.transaction_id || '') !== (row.payment_reference || ''))) {
     return 'The paid WooCommerce order has no matching POS payment intent and verified payment record. Do not release goods; review it first.';
   }
   return '';
@@ -593,7 +593,7 @@ export class SalesService {
       const row = this.get(id, user);
       this.assertLegacySale(id);
       if (!this.config.paymentMethods.includes(payment.method)) {
-        throw new AppError('Live POS payments are cash-only. Do not record MoMo or card as a cash sale.', 403, 'PAYMENT_METHOD_LOCKED');
+        throw new AppError('This payment method is not enabled for this POS. Do not record it under another method.', 403, 'PAYMENT_METHOD_LOCKED');
       }
       if (isSettled(row.status)) return saleView(row);
       if (this.config.mode !== 'demo' && !this.config.writesEnabled) throw new AppError('Checkout writes are locked. Do not collect payment or release goods.', 403, 'CHECKOUT_LOCKED');

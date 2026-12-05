@@ -30,13 +30,14 @@ export const prepareSchema = z.object({
   }
 });
 export const paymentSchema = z.object({
-  method: z.enum(['cash', 'momo', 'card']),
+  method: z.enum(['cash', 'momo', 'bank', 'card']),
   reference: z.string().trim().max(80).optional().default(''),
   tendered: z.number().int().min(0).max(100000000).optional(),
   confirmed: z.literal(true),
 }).strict().superRefine((value, ctx) => {
-  if (value.method !== 'cash' && !value.reference) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Enter the external payment reference.' });
-  if (/\d{13,19}/.test(value.reference.replace(/\D/g, ''))) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Never enter a full card number. Use the merchant or terminal reference.' });
+  // The reference is optional (owner decision). MoMo and bank references can
+  // be long digit strings, so the card-number guard applies to card only.
+  if (value.method === 'card' && /\d{13,19}/.test(value.reference.replace(/\D/g, ''))) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Never enter a full card number. Use the merchant or terminal reference.' });
 });
 
 export function normalizeItems(items) {

@@ -339,7 +339,7 @@
       "Don't add shadows, lifts, stagger or entrance animations, or backdrop blur.",
       "Don't put magenta on figures, headings or decoration, or tint the page ground pink.",
       "Don't nest panels, or add coloured side/top stripes to cards, notices or dialogs.",
-      "Don't pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method (live mode is cash-only).",
+      "Don't pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method (the most common method at the counter).",
       "Don't use window.confirm/alert.",
       "Don't introduce a colour, radius, font or spacing value that is not in this file."
     ]

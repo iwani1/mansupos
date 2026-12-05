@@ -172,7 +172,7 @@ const read = (h, id) => h.request(`/sales/${id}/online-status`, { token: h.token
 test('local-only gate refuses production, live pilot, remote URL, missing shift/credentials and old approvals', () => {
   const config = readConfig({ POS_MODE: 'live', POS_LIVE_READ_ONLY: 'true' });
   assert.equal(config.onlineBridgeLocalTest, false);
-  assert.equal(config.paymentMethods.length, 1);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card'], 'read-only pilot lists the owner-approved methods but cannot record any');
   assert.equal(shouldRunReconcileTimer(config), false, 'the read-only pilot never polls Woo orders');
   const env = baseEnv('/tmp/never-create');
   for (const patch of [

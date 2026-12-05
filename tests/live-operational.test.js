@@ -47,7 +47,7 @@ test('separate live service pins its identity, listener, ledger path and write l
     assert.equal(config.inStoreCashEnabled, false, 'Trading template must not import or sell the physical collection');
     assert.equal(config.desktopSetupEnabled, false, 'A copied env file cannot enroll an offline device.');
     assert.equal(config.desktopEnabled, false, 'A copied env file cannot authorize offline checkout.');
-    assert.deepEqual(config.paymentMethods, ['cash']);
+    assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
     assert.equal(config.bindHost, '127.0.0.1');
     assert.equal(config.port, 3188);
     assert.equal(config.dataDir, '/var/lib/mansu-pos-live-trading');
@@ -120,7 +120,7 @@ test('retail-cash drop-in enables only cash Retail on the trading service, whate
     assert.equal(config.inStoreCashEnabled, false);
     assert.equal(config.desktopSetupEnabled, false);
     assert.equal(config.onlineBridgeEnabled, false);
-    assert.deepEqual(config.paymentMethods, ['cash']);
+    assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
     assert.equal(config.requireShift, true);
     assert.equal(config.port, 3188);
     assert.equal(config.dataDir, '/var/lib/mansu-pos-live-trading');
@@ -158,7 +158,7 @@ test('wholesale-cash drop-in adds only the Wholesale flag to direct cash and nee
     assert.equal(config.wholesaleWritesEnabled, true);
     assert.equal(config.inStoreCashEnabled, false);
     assert.equal(config.desktopSetupEnabled, false);
-    assert.deepEqual(config.paymentMethods, ['cash']);
+    assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
     assert.throws(() => readConfig({ ...effective, POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: '' }), /ACCEPTANCE_REFERENCE/);
   }
 });

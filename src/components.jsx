@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
-import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, SearchX } from 'lucide-react';
+import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, Landmark, SearchX } from 'lucide-react';
 import { money, methodLabel, statusLabel } from './api.js';
 
 export function IconButton({ icon: Icon, label, className = '', ...props }) { return <button className={`icon-button ${className}`} title={label} aria-label={label} {...props}><Icon size={19} strokeWidth={1.8} /></button>; }
@@ -8,7 +8,7 @@ export function Badge({ children, tone = 'neutral', dot = false }) { return <spa
 export function Empty({ icon: Icon = ShoppingBag, title, children, action }) { return <div className="empty-state"><div className="empty-icon"><Icon size={30} strokeWidth={1.4} /></div><h3>{title}</h3><p>{children}</p>{action}</div>; }
 export function Spinner({ label = 'Loading…' }) { return <div className="loading-state"><LoaderCircle className="spin" size={24} /><span>{label}</span></div>; }
 export function ProductImage({ src, name, className = '' }) { return <div className={`product-image ${className}`}>{src ? <img src={src} alt={name} loading="lazy" onError={e => { e.currentTarget.style.display = 'none'; }} /> : null}<Shirt className="image-fallback" size={44} strokeWidth={1} /></div>; }
-export function PaymentIcon({ method, size = 19 }) { const Icon = method === 'cash' ? Banknote : method === 'momo' ? Smartphone : CreditCard; return <Icon size={size} strokeWidth={1.7} />; }
+export function PaymentIcon({ method, size = 19 }) { const Icon = method === 'cash' ? Banknote : method === 'momo' ? Smartphone : method === 'bank' ? Landmark : CreditCard; return <Icon size={size} strokeWidth={1.7} />; }
 export function MethodBadge({ method }) { return method ? <span className="method-label"><PaymentIcon method={method} size={15} />{methodLabel[method]}</span> : <span className="muted">Not recorded</span>; }
 export function StatusBadge({ status }) { return <Badge dot tone={status === 'paid' ? 'green' : status === 'needs_reconciliation' || status === 'failed' ? 'red' : status === 'cancelled' || status === 'refunded' ? 'neutral' : status === 'partially_refunded' ? 'amber' : 'amber'}>{statusLabel[status] || status}</Badge>; }
 // Open dialogs, oldest first. Only the topmost one answers Escape and traps

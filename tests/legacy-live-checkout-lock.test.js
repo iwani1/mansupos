@@ -20,7 +20,7 @@ test('production live cannot enable the unreserved legacy Woo checkout through c
   assert.equal(config.legacyLiveCheckoutBlocked, true);
   assert.equal(config.writesEnabled, false);
   assert.equal(config.wholesaleWritesEnabled, false);
-  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
 });
 
 test('the existing read-only pilot remains locked', () => {

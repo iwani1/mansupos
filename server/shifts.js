@@ -60,6 +60,7 @@ export class ShiftService {
       COALESCE(SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END),0) AS cash,
       COALESCE(SUM(CASE WHEN payment_method='cash' THEN refunded ELSE 0 END),0) AS observedCashRefunds,
       COALESCE(SUM(CASE WHEN payment_method='momo' THEN total - refunded ELSE 0 END),0) AS momo,
+      COALESCE(SUM(CASE WHEN payment_method='bank' THEN total - refunded ELSE 0 END),0) AS bank,
       COALESCE(SUM(CASE WHEN payment_method='card' THEN total - refunded ELSE 0 END),0) AS card
       FROM sales WHERE shift_id=? AND (status IN ('paid','partially_refunded','refunded')
         OR (status='needs_reconciliation' AND paid_at IS NOT NULL))`).get(shiftId);
@@ -74,7 +75,7 @@ export class ShiftService {
       pendingCashIntentOrders: this.unresolvedCashIntentCount(shiftId),
       reviewRequiredOrders: online.reviewRequiredOrders,
       observedCashRefunds: online.observedCashRefunds,
-      momo: online.momo, card: online.card,
+      momo: online.momo, bank: online.bank, card: online.card,
       inStoreOrders: inStore.orders, inStoreCash: inStore.cash };
   }
   view(row) {

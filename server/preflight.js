@@ -56,8 +56,8 @@ if (config.mode === 'live') {
   add('Separate in-store cash gate', !config.inStoreCashEnabled || physicalStock?.manifestHash === config.inStoreSourceHash,
     config.inStoreCashEnabled ? 'cash gate approved separately; pinned source must match and shift is mandatory' : 'in-store checkout locked; physical catalogue only');
 }
-add('Live payment scope', config.mode !== 'live' || config.paymentMethods.length === 1 && config.paymentMethods[0] === 'cash',
-  config.mode === 'live' ? 'cash only; MoMo/card/Paystack POS recording is disabled' : 'non-live payment methods');
+add('Live payment scope', config.paymentMethods.length > 0 && config.paymentMethods.every(method => ['cash', 'momo', 'bank', 'card'].includes(method)),
+  `${config.paymentMethods.join(', ')} recorded only; the POS never charges or verifies MoMo, bank or card payments`);
 let existingOwner = false;
 let restoredAccountsLocked = false;
 if (config.mode !== 'demo') {

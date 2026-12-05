@@ -383,7 +383,7 @@ Ink background, white 14px text, optional Undo; bottom centre, above any bottom 
 Boot, sign in and set password share one frame: a centred 400px column on the canvas with the sidebar's brand row, one white panel (h1 28px/700, 14px muted lead, 48px fields, one full-width magenta primary) and a 12px muted footnote. No marketing panel, eyebrow, serif or entrance animation; phones top-align the column.
 
 ### Charge bar and cart (signature)
-The register's cart is the one place type gets large: the amount due in Figure L, the charge button in magenta at 56px, change due in Figure XL in the payment dialog. Cart lines use 48px quantity steppers and a separate visible remove icon button (one action is not worth an overflow menu; an Undo toast is not built yet, so Clear sale confirms first). "Held sales" sits in the cart header. The charge button's disabled reason sits beneath it on one line. In the payment dialog Cash is preselected (live mode is cash-only); cash received is a 56px right-aligned field with a GH₵ prefix, up to four quick-cash amounts, and change due or "Short by" announced live. The option picker preselects nothing unless only one option can be sold, and orders sizes XXXS→5XL. At ≤820px the same magenta sale bar ("View sale · 3 items") opens the cart sheet.
+The register's cart is the one place type gets large: the amount due in Figure L, the charge button in magenta at 56px, change due in Figure XL in the payment dialog. Cart lines use 48px quantity steppers and a separate visible remove icon button (one action is not worth an overflow menu; an Undo toast is not built yet, so Clear sale confirms first). "Held sales" sits in the cart header. The charge button's disabled reason sits beneath it on one line. In the payment dialog the methods are Cash, MoMo, Bank transfer and Card in one row of four (a 2×2 grid on phones), with Cash preselected; MoMo, Bank transfer and Card take an optional reference; cash received is a 56px right-aligned field with a GH₵ prefix, up to four quick-cash amounts, and change due or "Short by" announced live. The option picker preselects nothing unless only one option can be sold, and orders sizes XXXS→5XL. At ≤820px the same magenta sale bar ("View sale · 3 items") opens the cart sheet.
 
 ### Motion
 Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour, 180ms dialog/sheet/toast enter, 120ms exit, animating only opacity and transform. A newly added cart line gets a brief Rosé Wash fade. There are no entrance, stagger, scroll, hover-lift, scale or blur effects. Reduced motion keeps only a ≤100ms opacity change.
@@ -406,7 +406,7 @@ Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour,
 - **Don't** add shadows, lifts, stagger or entrance animations, or backdrop blur.
 - **Don't** put magenta on figures, headings or decoration, or tint the page ground pink.
 - **Don't** nest panels, or add coloured side/top stripes to cards, notices or dialogs.
-- **Don't** pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method, because live mode is cash-only.
+- **Don't** pre-select a size or quantity unless only one can be sold, or use a placeholder that looks like an entered value. Exception: Cash stays the preselected payment method, because it is the counter's most common method.
 - **Don't** use `window.confirm`/`alert`.
 - **Don't** introduce a colour, radius, font or spacing value that is not in this file.
 

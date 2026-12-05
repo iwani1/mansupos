@@ -24,7 +24,7 @@ test('direct retail cash enables only cash retail writes on a production live tr
   assert.equal(config.legacyLiveCheckoutBlocked, false);
   assert.equal(config.writesEnabled, true);
   assert.equal(config.wholesaleWritesEnabled, false);
-  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.equal(config.requireShift, true);
   assert.equal(config.websiteHoldMinutes, 60);
 });
@@ -52,7 +52,7 @@ test('direct cash can also carry Wholesale, but only with its own approval and a
   const config = readConfig({ ...tradingEnv, POS_LIVE_WHOLESALE_APPROVED: 'true', POS_LIVE_WHOLESALE_ACCEPTANCE_REFERENCE: 'owner-2026-12-02-wholesale-cash' });
   assert.equal(config.liveRetailCashDirect, true);
   assert.equal(config.wholesaleWritesEnabled, true);
-  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.equal(config.requireShift, true);
   assert.equal(readConfig({ ...tradingEnv, POS_STAGING_WHOLESALE_APPROVED: 'true' }).wholesaleWritesEnabled, false, 'A staging flag never enables live Wholesale.');
 });

@@ -24,7 +24,7 @@ test('live catalogue pilot cannot be mistaken for staging or unlocked through a 
   assert.equal(pilot.writesEnabled, false);
   assert.equal(pilot.wholesaleWritesEnabled, false);
   assert.equal(pilot.inStoreCashEnabled, false);
-  assert.deepEqual(pilot.paymentMethods, ['cash']);
+  assert.deepEqual(pilot.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_ALLOW_LIVE_WRITES: 'true', POS_OWNER_APPROVAL_REFERENCE: 'written-owner-approval' }), /read-only live pilot/);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_INSTORE_CASH_APPROVED: 'true', POS_INSTORE_ACCEPTANCE_REFERENCE: 'copied-instore-approval', POS_INSTORE_SOURCE_SHA256: 'a'.repeat(64) }), /read-only pilot/);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_MODE: 'staging', WOO_BASE_URL: 'https://staging.example.com' }), /POS_LIVE_READ_ONLY/);

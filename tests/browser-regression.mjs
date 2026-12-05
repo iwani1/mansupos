@@ -199,23 +199,25 @@ await check('Receipt generation', 'Reprint receipt from Sales history', async ()
   assert(t.includes((saleTotal / 100).toFixed(2)), 'total missing');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
 });
-for (const [method, labelText, ref] of [['MoMo', 'MoMo transaction reference', 'REGR-MOMO-1'], ['Card', 'Terminal approval / merchant reference', 'REGR-CARD-1']]) {
-  await check('Payments (demo)', `${method}: reference required, sale recorded as ${method.toLowerCase()}`, async () => {
+// Owner decision (5 Dec 2026): Cash, MoMo, Bank transfer and Card; the
+// reference is optional, the confirmation tick is not.
+for (const [method, code, labelText, ref] of [['MoMo', 'momo', 'MoMo transaction reference', 'REGR-MOMO-1'], ['Bank transfer', 'bank', 'Bank transfer reference', ''], ['Card', 'card', 'Terminal approval / merchant reference', 'REGR-CARD-1']]) {
+  await check('Payments (demo)', `${method}: ${ref ? 'with' : 'without'} reference, tick required, sale recorded as ${code}`, async () => {
     await go(page, 'register');
     await page.locator('.product-card:not([disabled])').filter({ hasText: simple.name }).first().click();
     if (await page.getByRole('dialog').count()) await page.getByRole('dialog').getByRole('button', { name: /Add to sale/ }).click();
     await page.getByRole('button', { name: /Prepare order GH/ }).click();
     await page.getByRole('button', { name: method, exact: true }).click();
     const complete = page.getByRole('button', { name: 'Complete demo sale' });
-    await page.getByRole('checkbox', { name: /demo payment record/ }).check().catch(() => {});
-    assert(!(await complete.isEnabled()), 'completes without a reference');
-    await page.getByLabel(labelText).fill(ref);
+    assert(!(await complete.isEnabled()), 'completes without the confirmation tick');
+    await page.getByLabel(labelText).waitFor();
+    if (ref) await page.getByLabel(labelText).fill(ref);
     await page.getByRole('checkbox', { name: /demo payment record/ }).check();
     await complete.click();
     await page.getByRole('heading', { name: 'Demo sale complete' }).waitFor();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
     const last = ((await sales(page)).sales || [])[0];
-    assert(last.paymentMethod === method.toLowerCase(), last.paymentMethod);
+    assert(last.paymentMethod === code, last.paymentMethod);
     return last.number;
   });
 }

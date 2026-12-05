@@ -1156,7 +1156,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const gross = rows.reduce((sum, sale) => sum + sale.total, 0);
     const refunded = rows.reduce((sum, sale) => sum + (sale.refunded || 0), 0);
     const active = rows.filter(sale => sale.refunded < sale.total);
-    const methods = ['cash','momo','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
+    const methods = ['cash','momo','bank','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const saleTypes = ['retail','wholesale'].map(type => { const matches = rows.filter(s => s.saleType === type); return { type, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const daily = Array.from({ length: days }, (_, i) => { const date = new Date(since); date.setUTCDate(date.getUTCDate() + i); const key = date.toISOString().slice(0,10); const matches = rows.filter(s => s.paidAt?.startsWith(key)); return { date: key, total: matches.reduce((sum,s) => sum + net(s), 0), count: matches.length }; });
     const products = new Map();

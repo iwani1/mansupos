@@ -52,7 +52,7 @@ test('separate release acceptance binds the future live profile to trading, cash
   assert.equal(config.bridgeUrl, LIVE_STORE);
   assert.equal(config.bridgeSiteId, SITE_ID);
   assert.equal(config.wholesaleWritesEnabled, false);
-  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.equal(shouldRunReconcileTimer(config), false, 'legacy Woo order sweep stays off');
   assert.equal(publicConfig(config).onlineBridgeEnabled, true);
   assert.equal(publicConfig(config).onlineBridgeLiveEnabled, true);

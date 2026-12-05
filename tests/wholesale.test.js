@@ -491,7 +491,7 @@ test('an older pending wholesale cart cannot be duplicated by a different approv
   assert.equal(h.api.state.creates, 2, 'A different cart remains available.');
 });
 
-test('simulated live Wholesale requires its distinct acceptance gate and can record cash only', async t => {
+test('simulated live Wholesale requires its distinct acceptance gate and records MoMo with its reference', async t => {
   const h = await harness(t, 'live', { env: {
     POS_STAGING_WHOLESALE_APPROVED: 'false', POS_ALLOW_LIVE_WRITES: 'true',
     POS_OWNER_APPROVAL_REFERENCE: 'written-owner-approval', POS_LIVE_WHOLESALE_APPROVED: 'true',
@@ -501,20 +501,20 @@ test('simulated live Wholesale requires its distinct acceptance gate and can rec
   const prepared = await prepare(h, wholesaleWithoutBuyer());
   assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
   const sale = prepared.data.sale;
-  const blocked = await h.request(`/sales/${sale.id}/pay`, { method: 'POST', token: h.token,
-    body: { method: 'momo', reference: 'TEST-EXTERNAL', confirmed: true } });
-  assert.equal(blocked.status, 403);
-  assert.equal(blocked.data.code, 'PAYMENT_METHOD_LOCKED');
+  const refused = await h.request(`/sales/${sale.id}/pay`, { method: 'POST', token: h.token,
+    body: { method: 'cheque', reference: 'TEST-EXTERNAL', confirmed: true } });
+  assert.equal(refused.status, 400, 'Methods outside the owner-approved list are refused');
   assert.equal(h.api.state.payments, 0);
   const paid = await h.request(`/sales/${sale.id}/pay`, { method: 'POST', token: h.token,
-    body: { method: 'cash', tendered: 10000, confirmed: true } });
+    body: { method: 'momo', reference: 'TEST-EXTERNAL', confirmed: true } });
   assert.equal(paid.status, 200, JSON.stringify(paid.data));
   assert.equal(paid.data.sale.status, 'paid');
-  assert.equal(h.api.state.orders[0].payment_method, 'pos_cash');
+  assert.equal(h.api.state.orders[0].payment_method, 'pos_momo');
+  assert.equal(h.api.state.orders[0].transaction_id, 'TEST-EXTERNAL');
   assert.equal(h.api.state.payments, 1);
 });
 
-test('direct live cash with Wholesale approval prepares the exact agreed gross and records cash only', async t => {
+test('direct live with Wholesale approval prepares the exact agreed gross and records a bank transfer without a reference', async t => {
   const h = await harness(t, 'live', { env: {
     POS_STAGING_APPROVED: 'false', POS_ALLOW_LIVE_WRITES: 'true', POS_REQUIRE_SHIFT: 'true',
     POS_LIVE_RETAIL_CASH_DIRECT: 'true', POS_OWNER_APPROVAL_REFERENCE: 'owner-chat-2026-11-16-cash-retail',
@@ -528,11 +528,11 @@ test('direct live cash with Wholesale approval prepares the exact agreed gross a
   assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
   assert.equal(prepared.data.sale.total, 9000, 'WooCommerce gross equals the agreed all-in amount');
   assert.ok(h.api.state.reprices >= 1, 'The 15% taxed catalogue line was repriced to the agreed gross');
-  const momo = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'momo', reference: 'X-1', confirmed: true } });
-  assert.equal(momo.status, 403);
-  const paid = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 9000, confirmed: true } });
+  const paid = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'bank', confirmed: true } });
   assert.equal(paid.status, 200, JSON.stringify(paid.data));
   assert.equal(paid.data.sale.status, 'paid');
+  assert.equal(paid.data.sale.paymentMethod, 'bank');
+  assert.equal(h.api.state.orders[0].payment_method, 'pos_bank');
   assert.equal(h.api.state.payments, 1);
 });
 
