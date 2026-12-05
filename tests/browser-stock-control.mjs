@@ -40,8 +40,9 @@ try {
   await page.getByRole('tab', { name: 'Stock count' }).click();
   const countInput = page.getByLabel(new RegExp(`Counted quantity for ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).first();
   await countInput.fill(String(before4 + 1));
-  page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: /Save count \(1\)/ }).click();
+  // In-app confirmation (never window.confirm), Escape-safe via the modal stack.
+  await page.getByRole('dialog', { name: 'Save 1 counted line?' }).getByRole('button', { name: 'Save count', exact: true }).click();
   await page.getByText('Stock count saved for 1 line.').waitFor();
 
   await page.getByRole('tab', { name: 'Movement history' }).click();

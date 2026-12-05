@@ -1,9 +1,9 @@
 import React, { useEffect, useId, useLayoutEffect, useRef } from 'react';
-import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, SearchX, FileText, LayoutDashboard, Package, Tags, Boxes, Store, ReceiptText, ScrollText, ShieldCheck, Users, ChartNoAxesCombined, Settings2, PanelTop, UserRound, History, ClipboardCheck, Truck, Undo2 } from 'lucide-react';
+import { X, LoaderCircle, Check, AlertCircle, ShoppingBag, Shirt, Banknote, Smartphone, CreditCard, SearchX } from 'lucide-react';
 import { money, methodLabel, statusLabel } from './api.js';
 
 export function IconButton({ icon: Icon, label, className = '', ...props }) { return <button className={`icon-button ${className}`} title={label} aria-label={label} {...props}><Icon size={19} strokeWidth={1.8} /></button>; }
-export function SellingModeSwitch({ mode, onRetail, onWholesale, canWholesale = true }) { return <div className="selling-mode-row"><div><span className="eyebrow">Selling mode</span><p>{mode === 'retail' ? 'Website retail prices · walk-in checkout' : 'Agreed wholesale prices · manager approval'}</p></div><div className="selling-mode" role="group" aria-label="Selling mode"><button type="button" aria-pressed={mode === 'retail'} className={mode === 'retail' ? 'selected' : ''} onClick={onRetail}>RETAIL</button><button type="button" aria-pressed={mode === 'wholesale'} className={mode === 'wholesale' ? 'selected' : ''} disabled={!canWholesale} title={!canWholesale ? 'Manager or owner access required' : undefined} onClick={onWholesale}>WHOLESALE</button></div></div>; }
+export function SellingModeSwitch({ mode, onRetail, onWholesale, canWholesale = true }) { return <div className="selling-mode-row"><div><span className="eyebrow">Selling mode</span><p>{mode === 'retail' ? 'Website retail prices · walk-in checkout' : 'Agreed wholesale prices · manager approval'}</p></div><div className="selling-mode" role="group" aria-label="Selling mode"><button type="button" aria-pressed={mode === 'retail'} className={mode === 'retail' ? 'selected' : ''} onClick={onRetail}>Retail</button><button type="button" aria-pressed={mode === 'wholesale'} className={mode === 'wholesale' ? 'selected' : ''} disabled={!canWholesale} title={!canWholesale ? 'Manager or owner access required' : undefined} onClick={onWholesale}>Wholesale</button></div></div>; }
 export function Badge({ children, tone = 'neutral', dot = false }) { return <span className={`badge ${tone}`}>{dot && <span className="status-dot" />}{children}</span>; }
 export function Empty({ icon: Icon = ShoppingBag, title, children, action }) { return <div className="empty-state"><div className="empty-icon"><Icon size={30} strokeWidth={1.4} /></div><h3>{title}</h3><p>{children}</p>{action}</div>; }
 export function Spinner({ label = 'Loading…' }) { return <div className="loading-state"><LoaderCircle className="spin" size={24} /><span>{label}</span></div>; }
@@ -11,6 +11,9 @@ export function ProductImage({ src, name, className = '' }) { return <div classN
 export function PaymentIcon({ method, size = 19 }) { const Icon = method === 'cash' ? Banknote : method === 'momo' ? Smartphone : CreditCard; return <Icon size={size} strokeWidth={1.7} />; }
 export function MethodBadge({ method }) { return method ? <span className="method-label"><PaymentIcon method={method} size={15} />{methodLabel[method]}</span> : <span className="muted">Not recorded</span>; }
 export function StatusBadge({ status }) { return <Badge dot tone={status === 'paid' ? 'green' : status === 'needs_reconciliation' || status === 'failed' ? 'red' : status === 'cancelled' || status === 'refunded' ? 'neutral' : status === 'partially_refunded' ? 'amber' : 'amber'}>{statusLabel[status] || status}</Badge>; }
+// Open dialogs, oldest first. Only the topmost one answers Escape and traps
+// Tab, so closing a confirmation never also closes the dialog beneath it.
+const modalStack = [];
 export function Modal({ title, subtitle, children, onClose, wide = false, busy = false, className = '' }) {
   const titleId = useId();
   const ref = useRef(null);
@@ -28,8 +31,11 @@ export function Modal({ title, subtitle, children, onClose, wide = false, busy =
       if (ref.current?.contains(document.activeElement)) return;
       (ref.current?.querySelector('input:not([type="checkbox"]), select, textarea') || ref.current?.querySelector('button'))?.focus();
     }, 30);
+    const entry = {};
+    modalStack.push(entry);
     const key = e => {
-      if (e.key === 'Escape' && !busyRef.current) closeRef.current();
+      if (modalStack.at(-1) !== entry) return;
+      if (e.key === 'Escape' && !busyRef.current) { e.stopImmediatePropagation(); closeRef.current(); }
       if (e.key === 'Tab') {
         const elements = [...(ref.current?.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]') || [])].filter(el => el.offsetParent !== null);
         const first = elements[0], last = elements.at(-1);
@@ -38,28 +44,23 @@ export function Modal({ title, subtitle, children, onClose, wide = false, busy =
       }
     };
     document.addEventListener('keydown', key);
-    return () => { clearTimeout(timer); document.body.style.overflow = overflow; document.removeEventListener('keydown', key); previous?.focus?.(); };
+    return () => { clearTimeout(timer); modalStack.splice(modalStack.indexOf(entry), 1); document.body.style.overflow = overflow; document.removeEventListener('keydown', key); previous?.focus?.(); };
   }, []);
   return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !busy) onClose(); }}><section ref={ref} className={`modal ${wide ? 'modal-wide' : ''} ${className}`} role="dialog" aria-modal="true" aria-labelledby={titleId}><div className="modal-header"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div><IconButton icon={X} label="Close dialog" onClick={onClose} disabled={busy} /></div>{children}</section></div>;
 }
+// In-app confirmation (DESIGN.md: never window.confirm). The destructive
+// action is the filled danger button; Cancel and Escape leave everything as it was.
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = 'Cancel', onConfirm, onCancel }) {
+  return <Modal title={title} onClose={onCancel} className="confirm-dialog ds"><div className="modal-body"><p>{children}</p></div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={onCancel}>{cancelLabel}</button><button type="button" className="button danger" onClick={onConfirm}>{confirmLabel}</button></div></Modal>;
+}
 export function Notice({ children, tone = 'info', icon: Icon = AlertCircle }) { return <div className={`notice ${tone}`} role={tone === 'error' ? 'alert' : undefined}><Icon size={18} /><div>{children}</div></div>; }
-const pageIconMap = {
-  Overview:LayoutDashboard, 'Point of sale':ShoppingBag,
-  'Wholesale management':Store, Products:Package, Categories:Tags,
-  Inventory:Boxes, 'Stock control':ClipboardCheck, Purchasing:Truck, 'Customer returns':Undo2, 'Sales history':ReceiptText, Orders:ScrollText,
-  'Recovery queue':ShieldCheck, 'Payment reconciliation':Banknote, Customers:UserRound, 'Shifts & drawer':Banknote,
-  'Reports & analytics':ChartNoAxesCombined, 'Daily staff operations':ShieldCheck, 'Weekly staff scorecard':Users, 'Staff & permissions':Users,
-  'Audit log':History, 'Settings & connection':Settings2,
-  'Physical source review':PanelTop,
-};
-export function PageHeading({ eyebrow, title, description, children }) {
-  const Icon = pageIconMap[title] || FileText;
-  return <div className="page-heading"><div className="page-heading-copy">
-    {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-    <div className="page-title-row">
-      <span className="page-icon" aria-hidden="true"><Icon size={23} strokeWidth={1.7}/></span>
-      <div><h1 tabIndex={-1}>{title}</h1>{description && <p>{description}</p>}</div>
-    </div>
+// Page header (DESIGN.md "Page header"): the title and an optional one-line
+// description on the left, page actions on the right. No eyebrow and no page
+// icon: the top bar's breadcrumb already says where the page sits. `eyebrow`
+// is still accepted so existing pages need no change, but it is not shown.
+export function PageHeading({ title, description, children }) {
+  return <div className="page-heading ds"><div className="page-heading-copy">
+    <h1 tabIndex={-1}>{title}</h1>{description && <p>{description}</p>}
   </div>{children && <div className="heading-actions">{children}</div>}</div>;
 }
 export function Stat({ label, value, detail, tone = '' }) { return <div className={`stat-card ${tone}`}><div className="stat-top">{label}</div><strong>{value}</strong>{detail && <p>{detail}</p>}</div>; }

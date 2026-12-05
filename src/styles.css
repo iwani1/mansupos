@@ -233,6 +233,7 @@ html{scrollbar-color:var(--line-dark) var(--paper)}
   .cash-movement-form{margin:18px 20px 22px}
   .connection-rows>div{display:block}
   .connection-rows strong{display:block;text-align:left;margin-top:4px}
+  .connection-rows>div>.badge{display:table;margin-top:4px}
   .connection-hero>.badge{margin-left:0}
   .connection-actions{display:grid;grid-template-columns:1fr}
   .connection-grid .surface>.notice{margin:0 18px 18px}

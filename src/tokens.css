@@ -1,0 +1,73 @@
+/* Design tokens: design-system/mansutrendz-pos/MASTER.md (approved), documented
+   in DESIGN.md. This is the single source for the new system; do not add values
+   here that MASTER.md does not list.
+
+   Migration (DESIGN.md, "Implementation status"): the older stylesheets still
+   define --brand, --ink, --surface, --muted, --line, --brand-ink, --brand-soft
+   and --danger with legacy values. So the new values for those eight names
+   apply only inside elements that carry the `ds` class, and a region opts in
+   by adding that class. Names the legacy layers never used are global.
+   Opted in so far: the app shell (sidebar, top bar, phone tab bar, notice
+   strip, footer, page switcher) and every page header. */
+
+:root {
+  --canvas: #F7F5F6;
+  --surface-sunken: #F1EEF0;
+  --ink-2: #4A454A;
+  --line-control: #8C858A;
+  --line-strong: #D3CCD0;
+  --on-brand: #FFFFFF;
+  --success: #1F6B47;
+  --success-soft: #E9F4EE;
+  --warning: #8A5A12;
+  --warning-soft: #FDF3E1;
+  --danger-soft: #FCEBED;
+  --focus: #1C1A1C;
+  --scrim: rgba(28, 26, 28, .48);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 999px;
+
+  --shadow-popover: 0 4px 12px rgba(28, 26, 28, .10);
+  --shadow-overlay: 0 16px 40px rgba(28, 26, 28, .18);
+
+  --ease: cubic-bezier(.2, 0, 0, 1);
+  --dur-fast: 100ms;
+  --dur: 150ms;
+  --dur-slow: 180ms;
+  --dur-exit: 120ms;
+
+  --font-sans: 'Manrope', system-ui, sans-serif;
+}
+
+.ds {
+  --brand: #DC147E;
+  --brand-ink: #B31365;
+  --brand-soft: #FCE9F3;
+  --surface: #FFFFFF;
+  --ink: #1C1A1C;
+  --muted: #6B656B;
+  --line: #E7E2E5;
+  --danger: #B42335;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.ds :focus-visible, .ds:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.ds ::selection { background: var(--brand-soft); color: var(--ink); }

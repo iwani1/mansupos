@@ -64,8 +64,9 @@ try {
   await page.getByRole('button', { name: /Held sales/ }).click();
   await page.getByRole('button', { name: 'Resume', exact: true }).click();
   console.log('Hold/resume: PASS');
-  page.once('dialog', d => d.accept());
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Clear this sale?' }).getByRole('button', { name: 'Clear sale' }).click();
+  if (await page.locator('.cart-item').count()) throw new Error('Clear sale did not empty the cart.');
   await page.locator('[data-nav="sales"]').click();
   await page.getByRole('button', { name: 'Receipt', exact: true }).first().click();
   await page.getByRole('heading', { name: 'Sale receipt' }).waitFor();

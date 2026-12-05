@@ -145,6 +145,8 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await page.getByRole('heading', { name: 'Point of sale', exact: true }).waitFor();
   await page.evaluate(() => { window.__beforeRefresh = true; });
+  // Reloading clears an unsaved cart, so the control sits in the account menu, one deliberate click away.
+  await page.locator('.topbar-account').click();
   await page.getByRole('button', { name: 'Refresh app' }).click();
   await page.waitForFunction(() => !window.__beforeRefresh, null, { timeout: 15000 }).catch(() => { throw new Error('Refresh app did not reload the installed window.'); });
   await page.getByRole('heading', { name: 'Point of sale', exact: true }).waitFor();
