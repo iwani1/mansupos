@@ -116,7 +116,11 @@ test('wholesale approval and separate staging/live write gates fail closed; reta
     { ...quote, items: [{ ...quote.items[0], agreedUnitPrice: undefined }] },
     { ...quote, items: [{ ...quote.items[0], quantity: 999, agreedUnitPrice: 100000000 }] },
   ]) assert.equal((await prepare(demo, { ...invalid, idempotencyKey: randomUUID() })).status, 400);
-  assert.equal((await prepare(demo, { idempotencyKey: randomUUID(), buyerName: 'Buyer Studio', items: [{ productId: 10, variationId: 11, quantity: 1 }] })).status, 400, 'Retail must not record a negotiated buyer name.');
+  // Owner decision (5 Dec 2026): retail may carry an optional buyer name and
+  // phone, but never a saved wholesale buyer or a wholesale approval.
+  assert.equal((await prepare(demo, { idempotencyKey: randomUUID(), buyerId: randomUUID(), items: [{ productId: 10, variationId: 11, quantity: 1 }] })).status, 400, 'Retail must not use a saved wholesale buyer.');
+  assert.equal((await prepare(demo, { idempotencyKey: randomUUID(), wholesaleApproved: true, items: [{ productId: 10, variationId: 11, quantity: 1 }] })).status, 400, 'Retail must not carry a wholesale approval.');
+  assert.equal((await prepare(demo, { idempotencyKey: randomUUID(), buyerPhone: 'call me', items: [{ productId: 10, variationId: 11, quantity: 1 }] })).status, 400, 'An invalid phone is refused.');
   const staging = await harness(t, 'staging');
   assert.equal(staging.config.writesEnabled, true);
   assert.equal(staging.config.wholesaleWritesEnabled, false);
@@ -386,7 +390,7 @@ test('mixed tax classes, multiple individually negotiated goods and quantity pre
   const exportResponse = await fetch(`${h.base}/api/reports/export?days=1`, { headers: { Authorization: `Bearer ${h.token}` } });
   assert.equal(exportResponse.status, 200);
   const csv = await exportResponse.text();
-  assert.match(csv, /"Sale type","Wholesale buyer","Wholesale approved by","Agreed wholesale total GHS"/);
+  assert.match(csv, /"Sale type","Buyer name","Wholesale approved by","Agreed wholesale total GHS","Buyer phone"/);
   assert.match(csv, /,"wholesale","Wholesale buyer","Store Owner","259\.00"/);
 });
 
@@ -534,6 +538,22 @@ test('direct live with Wholesale approval prepares the exact agreed gross and re
   assert.equal(paid.data.sale.paymentMethod, 'bank');
   assert.equal(h.api.state.orders[0].payment_method, 'pos_bank');
   assert.equal(h.api.state.payments, 1);
+});
+
+test('wholesale keeps an optional buyer phone on the sale, Woo billing and export, and still verifies the quote', async t => {
+  const h = await harness(t, 'staging', { env: { POS_STAGING_WHOLESALE_APPROVED: 'true' } });
+  const prepared = await prepare(h, { ...wholesaleWithoutBuyer(), buyerName: 'Kofi Traders', buyerPhone: '+233 20 765 4321' });
+  assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
+  assert.equal(prepared.data.sale.buyerPhone, '+233207654321');
+  assert.deepEqual(h.api.state.orders[0].billing, { first_name: 'Kofi Traders', phone: '+233207654321' });
+  const paid = await h.request(`/sales/${prepared.data.sale.id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 9200, confirmed: true } });
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+  assert.equal(paid.data.sale.status, 'paid');
+  const phoneOnly = await prepare(h, { ...wholesaleWithoutBuyer(), items: [{ productId: 10, variationId: 11, quantity: 2, agreedUnitPrice: 9200 }], buyerPhone: '0207654321' });
+  assert.equal(phoneOnly.status, 201, JSON.stringify(phoneOnly.data));
+  assert.deepEqual(h.api.state.orders.at(-1).billing, { phone: '0207654321' });
+  const csv = await (await fetch(`${h.base}/api/reports/export?days=1`, { headers: { Authorization: `Bearer ${h.token}` } })).text();
+  assert.match(csv, /"Kofi Traders","Store Owner","92\.00","'\+233207654321"/, 'Phone exported; a leading + is neutralised against spreadsheet formulas');
 });
 
 test('closing the separate wholesale gate blocks payment of an already prepared wholesale order', async t => {

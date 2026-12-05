@@ -124,6 +124,26 @@ test('overselling and unapproved live checkout are blocked',async t=>{
   assert.equal(live.api.state.creates,0);
 });
 
+test('optional retail buyer name and phone are kept on the sale and the Woo billing record',async t=>{
+  const h=await harness(t,'staging');
+  const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),buyerName:'  Ama   Mensah ',buyerPhone:'024 123 4567'}});
+  assert.equal(prepared.status,201,JSON.stringify(prepared.data));
+  assert.equal(prepared.data.sale.buyerName,'Ama Mensah');
+  assert.equal(prepared.data.sale.buyerPhone,'0241234567');
+  assert.deepEqual(h.api.state.orders[0].billing,{first_name:'Ama Mensah',phone:'0241234567'});
+  const plain=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{idempotencyKey:randomUUID(),items:[{productId:10,variationId:11,quantity:2}]}});
+  assert.equal(plain.status,201,JSON.stringify(plain.data));
+  assert.equal(plain.data.sale.buyerPhone,'');
+  assert.equal(h.api.state.orders.at(-1).billing,undefined,'No buyer details, no billing block');
+  const intl=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{idempotencyKey:randomUUID(),items:[{productId:10,variationId:11,quantity:3}],buyerPhone:'+233 (24) 123-4567'}});
+  assert.equal(intl.status,201,JSON.stringify(intl.data));
+  assert.equal(intl.data.sale.buyerPhone,'+233241234567');
+  for(const bad of ['12345','call me','0241234567890123','024-ABC-4567']) {
+    const refused=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),buyerPhone:bad}});
+    assert.equal(refused.status,400,bad);
+  }
+});
+
 test('staging uses WooCommerce authoritative totals and records external payment without processing it',async t=>{
   const h=await harness(t,'staging');
   const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:cart});

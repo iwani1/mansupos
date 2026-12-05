@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Search, ScanLine, RefreshCw, Plus, Minus, Trash2, ShoppingBag, ArrowRight, X, Pause, Play, StickyNote, Check, WifiOff, LayoutGrid, List, Banknote, ShieldCheck, LoaderCircle, Info } from 'lucide-react';
+import { Search, ScanLine, RefreshCw, Plus, Minus, Trash2, ShoppingBag, ArrowRight, X, Pause, Play, StickyNote, UserRound, Check, WifiOff, LayoutGrid, List, Banknote, ShieldCheck, LoaderCircle, Info } from 'lucide-react';
 import { api, money, uuid } from './api.js';
+import { normalizePhone, phoneHint } from './phone.js';
 import { IconButton, ProductImage, Empty, Modal, Notice, NoResults, SellingModeSwitch, ConfirmDialog } from './components.jsx';
 import { available, physicallyInStock, allowsBackorders, hasKnownStock, stockUnknown, ownershipUnknown, onBackorder, takesLastUnit } from './stock.js';
 
@@ -40,6 +41,10 @@ export default function Register({ active = true, catalog, catalogLoading = fals
   const [variantQty, setVariantQty] = useState(1);
   const [note, setNote] = useState('');
   const [showNote, setShowNote] = useState(false);
+  // Optional buyer details (owner decision, 5 Dec 2026). Online checkout only:
+  // the offline till does not record them.
+  const [buyer, setBuyer] = useState({ name: '', phone: '' });
+  const [showBuyer, setShowBuyer] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [scanner, setScanner] = useState(false);
@@ -91,10 +96,15 @@ export default function Register({ active = true, catalog, catalogLoading = fals
     cartPanelRef.current?.querySelector('[aria-label="Close cart"]')?.focus();
     return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', onKey); previous?.focus?.(); };
   }, [mobileCart]);
+  const buyerName = buyer.name.trim().replace(/\s+/g, ' ');
+  const buyerPhone = normalizePhone(buyer.phone);
+  const buyerNameValid = !buyerName || buyerName.length >= 2;
+  const buyerValid = buyerNameValid && buyerPhone !== null;
   const cartFingerprint = useMemo(() => JSON.stringify({ note: note.trim(),
+    ...(buyerName ? { buyerName } : {}), ...(buyerPhone ? { buyerPhone } : {}),
     items: [...cart].sort((a,b) => a.productId - b.productId || a.variationId - b.variationId)
       .map(({productId,variationId,quantity}) => ({ productId, variationId, quantity })),
-  }), [cart, note]);
+  }), [cart, note, buyerName, buyerPhone]);
   useEffect(() => {
     try {
       const stored = JSON.parse(sessionStorage.getItem(checkoutStorageKey) || 'null');
@@ -184,11 +194,11 @@ export default function Register({ active = true, catalog, catalogLoading = fals
   }
   function hold() {
     if (!cart.length) return;
-    setSavedCarts(previous => [...previous, { id: uuid(), cart, note, created: new Date().toISOString() }]);
-    setCart([]); setNote(''); notify('Sale held on this device. No order or payment has been created.');
+    setSavedCarts(previous => [...previous, { id: uuid(), cart, note, buyer, created: new Date().toISOString() }]);
+    setCart([]); setNote(''); setBuyer({ name: '', phone: '' }); setShowBuyer(false); notify('Sale held on this device. No order or payment has been created.');
   }
   async function checkout() {
-    if (!cart.length || busy) return;
+    if (!cart.length || busy || !buyerValid) return;
     setBusy(true); setError('');
     const attempt = { key: checkoutKey.current, fingerprint: cartFingerprint, uncertain: false };
     try { sessionStorage.setItem(checkoutStorageKey, JSON.stringify(attempt)); } catch {}
@@ -196,9 +206,10 @@ export default function Register({ active = true, catalog, catalogLoading = fals
       const { sale } = await api('/sales/prepare', { method: 'POST', body: {
         idempotencyKey: checkoutKey.current,
         items: cart.map(({productId,variationId,quantity}) => ({productId,variationId,quantity})), note,
+        ...(!desktop && buyerName ? { buyerName } : {}), ...(!desktop && buyerPhone ? { buyerPhone } : {}),
       } });
       try { sessionStorage.removeItem(checkoutStorageKey); } catch {}
-      onPrepared(sale); setCart([]); setNote(''); setMobileCart(false); refresh();
+      onPrepared(sale); setCart([]); setNote(''); setBuyer({ name: '', phone: '' }); setShowBuyer(false); setMobileCart(false); refresh();
     } catch (e) {
       const uncertain = !e.status || e.status >= 500 || e.code === 'RECONCILIATION_REQUIRED' || e.code === 'SALE_BUSY';
       if (uncertain) {
@@ -227,16 +238,16 @@ export default function Register({ active = true, catalog, catalogLoading = fals
   }
   const shiftRequired = config.requireShift && config.mode !== 'demo' && !config.liveReadOnly;
   const writesLocked = config.mode !== 'demo' && !config.writesEnabled;
-  const checkoutDisabled = !cart.length || busy || (!online && !desktop) || stockStale || writesLocked || (shiftRequired && !shift);
+  const checkoutDisabled = !cart.length || busy || (!online && !desktop) || stockStale || writesLocked || (shiftRequired && !shift) || !buyerValid;
   // DESIGN.md: a disabled primary action always says why, on one line beneath it.
   const chargeReason = busy ? '' : !cart.length ? 'Add an item to start a sale.' : !online && !desktop ? 'You’re offline. Reconnect to prepare the order.'
     : stockStale ? 'The catalogue is not current. Refresh it before selling.' : writesLocked ? (config.liveReadOnly ? 'Read-only catalogue. Orders can’t be created here.' : 'Checkout is locked for this environment.')
-    : shiftRequired && !shift ? 'Open a shift before selling.' : '';
+    : shiftRequired && !shift ? 'Open a shift before selling.' : !buyerValid ? 'Fix the customer details or leave them blank.' : '';
   const totalLabel = config.mode === 'demo' ? 'Demo total' : desktop ? 'Offline payable total' : config.liveReadOnly ? 'Reference amount' : 'Estimated total';
   function resumeHeld(held) {
     // Resuming never loses the sale in progress: it is held in the resumed one's place.
-    const next = cart.length ? [...savedCarts.filter(h => h.id !== held.id), { id: uuid(), cart, note, created: new Date().toISOString() }] : savedCarts.filter(h => h.id !== held.id);
-    setSavedCarts(next); setCart(held.cart); setNote(held.note); setHeldOpen(false); refresh();
+    const next = cart.length ? [...savedCarts.filter(h => h.id !== held.id), { id: uuid(), cart, note, buyer, created: new Date().toISOString() }] : savedCarts.filter(h => h.id !== held.id);
+    setSavedCarts(next); setCart(held.cart); setNote(held.note); setBuyer(held.buyer || { name: '', phone: '' }); setShowBuyer(false); setHeldOpen(false); refresh();
     if (cart.length) notify('The previous sale was held. Find it in Held sales.');
   }
   const heldSummary = held => {
@@ -296,8 +307,16 @@ export default function Register({ active = true, catalog, catalogLoading = fals
             <div className="cart-item-bottom"><div className="quantity-control" role="group" aria-label={`Quantity of ${item.name}`}><button type="button" aria-label={`Decrease ${item.name}`} onClick={() => changeQty(item.key,-1)}><Minus size={18} /></button><span aria-live="polite">{item.quantity}</span><button type="button" aria-label={`Increase ${item.name}`} onClick={() => changeQty(item.key,1)}><Plus size={18} /></button></div><button type="button" className="cart-remove" aria-label={`Remove ${item.name}`} title="Remove from sale" onClick={() => setCart(previous => previous.filter(i => i.key !== item.key))}><Trash2 size={18} /></button></div>
           </div></div>)}</div>
         <div className="cart-bottom"><div className="cart-details" ref={cartDetailsRef} role="region" aria-label="Sale summary" tabIndex={0}>
-          <div className="cart-tools"><button type="button" onClick={() => setShowNote(!showNote)} aria-expanded={showNote}><StickyNote size={18} />{note ? 'Edit note' : 'Add note'}</button><button type="button" disabled={!cart.length} onClick={hold}><Pause size={18} />Hold sale</button><button type="button" disabled={!cart.length} onClick={() => setConfirm({ title: 'Clear this sale?', body: `The ${count} ${count === 1 ? 'item' : 'items'} in this sale will be removed. No order has been created, so nothing else changes.`, label: 'Clear sale', action: () => { setCart([]); setNote(''); } })}><Trash2 size={18} />Clear</button></div>
+          <div className="cart-tools"><button type="button" onClick={() => setShowNote(!showNote)} aria-expanded={showNote}><StickyNote size={18} />{note ? 'Edit note' : 'Add note'}</button><button type="button" disabled={!cart.length} onClick={hold}><Pause size={18} />Hold sale</button><button type="button" disabled={!cart.length} onClick={() => setConfirm({ title: 'Clear this sale?', body: `The ${count} ${count === 1 ? 'item' : 'items'} in this sale will be removed. No order has been created, so nothing else changes.`, label: 'Clear sale', action: () => { setCart([]); setNote(''); setBuyer({ name: '', phone: '' }); setShowBuyer(false); } })}><Trash2 size={18} />Clear</button></div>
           {showNote && <textarea className="sale-note" aria-label="Sale note" placeholder="For example: customer collecting at 4pm" value={note} maxLength={250} onChange={e => setNote(e.target.value)} />}
+          {!desktop && <button type="button" className="sale-buyer-toggle" onClick={() => setShowBuyer(!showBuyer)} aria-expanded={showBuyer} aria-controls="sale-buyer"><UserRound size={18} aria-hidden="true" /><span>{buyerName || buyerPhone ? [buyerName, buyerPhone].filter(Boolean).join(' · ') : 'Add customer (optional)'}</span>{(buyerName || buyerPhone) && <small>Edit</small>}</button>}
+          {showBuyer && !desktop && <fieldset className="sale-buyer" id="sale-buyer"><legend>Customer (optional)</legend>
+            <label htmlFor="sale-buyer-name">Name</label><input id="sale-buyer-name" className="input" value={buyer.name} maxLength={120} autoComplete="off" aria-invalid={!buyerNameValid} aria-describedby={!buyerNameValid ? 'sale-buyer-name-error' : undefined} onChange={e => setBuyer({ ...buyer, name: e.target.value })} />
+            {!buyerNameValid && <small className="field-error" id="sale-buyer-name-error">Use at least two characters, or leave it blank.</small>}
+            <label htmlFor="sale-buyer-phone">Phone</label><input id="sale-buyer-phone" className="input" type="tel" inputMode="tel" value={buyer.phone} maxLength={40} autoComplete="off" placeholder="024 123 4567" aria-invalid={buyerPhone === null} aria-describedby={buyerPhone === null ? 'sale-buyer-phone-error' : undefined} onChange={e => setBuyer({ ...buyer, phone: e.target.value })} />
+            {buyerPhone === null && <small className="field-error" id="sale-buyer-phone-error">{phoneHint}</small>}
+            <small className="sale-buyer-hint">Saved on the receipt, the sale and the WooCommerce order.</small>
+          </fieldset>}
           {config.mode !== 'demo' && <p className="total-disclaimer">{desktop ? 'Local gross amount from the approved snapshot. Woo tax treatment must be accepted before offline selling is unlocked.' : config.liveReadOnly ? 'Reference amount only. Tax and the final total have not been checked by WooCommerce.' : 'Estimated total. WooCommerce confirms the final amount before payment.'}</p>}
           {error && <Notice tone="error">{error}</Notice>}
           {writesLocked && <Notice tone="warning">{config.liveReadOnly?'This read-only catalogue cannot take payments or create orders; trading requires a separate reviewed deployment.':'Checkout is locked until the owner approves this environment.'}</Notice>}

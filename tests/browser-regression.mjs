@@ -222,6 +222,32 @@ for (const [method, code, labelText, ref] of [['MoMo', 'momo', 'MoMo transaction
   });
 }
 
+// Owner decision (5 Dec 2026): optional customer name and phone on retail.
+// A sized product, not the demo's only simple product (the handheld fan, six
+// in stock), which the checks above and the keyboard device check need.
+await check('Payments (demo)', 'Optional customer: invalid phone blocks with a reason; valid name and phone are kept on the sale and receipt', async () => {
+  await go(page, 'register');
+  await page.locator('.product-card:not([disabled])').filter({ hasNotText: simple.name }).first().click();
+  await page.locator('.size-options button:not([disabled])').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: /Add to sale/ }).click();
+  await page.getByRole('button', { name: /Add customer/ }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Regression Buyer');
+  await page.getByLabel('Phone', { exact: true }).fill('12');
+  assert(!(await page.getByRole('button', { name: /Prepare order GH/ }).isEnabled()), 'prepares with an invalid phone');
+  await page.getByText('Fix the customer details or leave them blank.').waitFor();
+  await page.getByLabel('Phone', { exact: true }).fill('024 555 0101');
+  await page.getByRole('button', { name: /Prepare order GH/ }).click();
+  await page.getByLabel('Cash received (GH₵)').fill('99999');
+  await page.getByRole('checkbox', { name: /demo payment record/ }).check();
+  await page.getByRole('button', { name: 'Complete demo sale' }).click();
+  await page.getByRole('heading', { name: 'Demo sale complete' }).waitFor();
+  assert((await page.getByRole('dialog').innerText()).includes('0245550101'), 'phone missing on receipt');
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  const last = ((await sales(page)).sales || [])[0];
+  assert(last.buyerName === 'Regression Buyer' && last.buyerPhone === '0245550101', JSON.stringify([last.buyerName, last.buyerPhone]));
+  return last.number;
+});
+
 // Stock control receive (inventory write) and reports
 await check('Inventory updates', 'Receive 3 in Stock control raises shared stock by 3', async () => {
   await go(page, 'stockControl');

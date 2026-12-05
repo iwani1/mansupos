@@ -193,6 +193,22 @@ html .app-shell .register-page.ds .cart-tools button:disabled { opacity: 1; colo
 html .app-shell .register-page.ds .sale-note { display: block; width: 100%; min-height: 72px; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 400 14px/1.5 var(--font-sans); resize: vertical; }
 html .app-shell .register-page.ds .sale-note::placeholder { color: var(--muted); }
 html .app-shell .register-page.ds .sale-note:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--ink); box-shadow: none; }
+html .app-shell .register-page.ds .sale-buyer-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); margin: var(--space-1) 0 0; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-2); font: 500 14px/1.3 var(--font-sans); text-align: left; cursor: pointer; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .register-page.ds .sale-buyer-toggle span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html .app-shell .register-page.ds .sale-buyer-toggle small { font: 600 13px/1 var(--font-sans); color: var(--ink); }
+html .app-shell .register-page.ds .sale-buyer-toggle:hover, html .app-shell .register-page.ds .sale-buyer-toggle[aria-expanded="true"] { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .register-page.ds .sale-buyer-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Optional customer (name + phone) under the cart tools: the same field
+   treatment as the sale note; labels above inputs, errors in --danger. */
+html .app-shell .register-page.ds .sale-buyer { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
+html .app-shell .register-page.ds .sale-buyer legend { padding: 0 var(--space-1); font: 600 13px/1.3 var(--font-sans); color: var(--ink); }
+html .app-shell .register-page.ds .sale-buyer label { margin-top: var(--space-1); font: 600 12px/1.3 var(--font-sans); color: var(--ink-2); }
+html .app-shell .register-page.ds .sale-buyer .input { width: 100%; min-height: var(--control-md); height: var(--control-md); padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--font-sans); box-shadow: none; }
+html .app-shell .register-page.ds .sale-buyer .input::placeholder { color: var(--muted); }
+html .app-shell .register-page.ds .sale-buyer .input:focus { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--ink); box-shadow: none; }
+html .app-shell .register-page.ds .sale-buyer .input[aria-invalid="true"] { border-color: var(--danger); }
+html .app-shell .register-page.ds .sale-buyer .field-error { font: 500 12px/1.4 var(--font-sans); color: var(--danger); }
+html .app-shell .register-page.ds .sale-buyer .sale-buyer-hint { margin-top: var(--space-1); font: 400 12px/1.4 var(--font-sans); color: var(--muted); }
 html .app-shell .register-page.ds .total-disclaimer { margin: var(--space-2) 0 0; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
 html .app-shell .register-page.ds .cart-details .notice { margin: var(--space-2) 0 0; }
 html .app-shell .register-page.ds .cart-checkout { flex: none; display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-3); background: var(--surface); }
@@ -447,7 +463,7 @@ html body .modal.ds.receipt-dialog .field-hint.center { display: flex; align-ite
   html body .modal.ds.held-modal .held-sale { flex-wrap: wrap; }
 }
 @media (pointer: coarse) {
-  html .app-shell .register-page.ds .category-tabs button, html .app-shell .register-page.ds .cart-tools button, html .app-shell .register-page.ds .check-label { min-height: var(--control-lg); height: var(--control-lg); }
+  html .app-shell .register-page.ds .category-tabs button, html .app-shell .register-page.ds .cart-tools button, html .app-shell .register-page.ds .check-label, html .app-shell .register-page.ds .sale-buyer .input, html .app-shell .register-page.ds .sale-buyer-toggle { min-height: var(--control-lg); height: var(--control-lg); }
   html .app-shell .register-page.ds .selling-mode-row .selling-mode button { min-height: 42px; height: 42px; }
 }
 @media (prefers-reduced-motion: reduce) {

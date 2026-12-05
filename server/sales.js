@@ -3,7 +3,7 @@ import { AppError, now } from './errors.js';
 import { audit, saleView } from './db.js';
 import { validateAvailability } from './catalog.js';
 import { ShiftService } from './shifts.js';
-import { normalizeItems } from './sale-inputs.js';
+import { normalizeItems, normalizePhone } from './sale-inputs.js';
 import { localTransaction, saleEvent } from './sale-events.js';
 
 export { prepareSchema, paymentSchema, normalizeItems } from './sale-inputs.js';
@@ -14,12 +14,14 @@ export const isSettled = status => ['paid', 'partially_refunded', 'refunded'].in
 const RECOVERY_WINDOW_MS = 15 * 60000;
 
 const sha256 = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const fingerprint = (items, note = '', saleType = 'retail', buyerId = '', buyerName = '') => sha256(saleType === 'wholesale'
+const fingerprint = (items, note = '', saleType = 'retail', buyerId = '', buyerName = '', buyerPhone = '') => sha256(saleType === 'wholesale'
   // Preserve the old ID-based fingerprint so interrupted named-buyer orders
   // retain their idempotency keys. New name-only and unnamed orders include
-  // the exact normalized optional name in their own fingerprint.
-  ? { saleType, buyerId, ...(!buyerId ? { buyerName } : {}), items: normalizeItems(items), note: String(note || '').trim() }
-  : { items: normalizeItems(items), note: String(note || '').trim() });
+  // the exact normalized optional name in their own fingerprint. Buyer phone
+  // (v10) and retail buyer details join only when present, so carts without
+  // them keep their earlier fingerprints.
+  ? { saleType, buyerId, ...(!buyerId ? { buyerName } : {}), ...(buyerPhone ? { buyerPhone } : {}), items: normalizeItems(items), note: String(note || '').trim() }
+  : { items: normalizeItems(items), note: String(note || '').trim(), ...(buyerName ? { buyerName } : {}), ...(buyerPhone ? { buyerPhone } : {}) });
 const quoteHash = (row, items) => sha256({ buyerId: row.buyer_id, buyerName: row.buyer_name, approvedBy: row.trade_approved_by_id, items });
 const lineKey = item => `${item.productId ?? item.product_id}:${item.variationId ?? item.variation_id ?? 0}`;
 const cents = value => value == null || value === '' || !Number.isFinite(Number(value)) ? NaN : Math.round(Number(value) * 100);
@@ -467,10 +469,11 @@ export class SalesService {
     const items = normalizeItems(input.items);
     const buyer = saleType === 'wholesale' && input.buyerId ? this.db.prepare('SELECT id,name FROM trade_buyers WHERE id=?').get(input.buyerId) : null;
     if (input.buyerId && !buyer) throw new AppError('That saved wholesale buyer no longer exists. Review Sales before retrying.', 400);
-    const buyerName = buyer?.name || (saleType === 'wholesale' ? (input.buyerName || '').replace(/\s+/g, ' ') : '');
+    const buyerName = buyer?.name || (input.buyerName || '').replace(/\s+/g, ' ');
+    const buyerPhone = normalizePhone(input.buyerPhone) || '';
     const agreedTotal = saleType === 'wholesale' ? items.reduce((sum, item) => sum + item.agreedUnitPrice * item.quantity, 0) : 0;
     if (saleType === 'wholesale' && (!Number.isSafeInteger(agreedTotal) || agreedTotal < 1 || agreedTotal > 100000000)) throw new AppError('The agreed wholesale total must be between GH₵0.01 and GH₵1,000,000.00.', 400);
-    const hash = fingerprint(items, input.note, saleType, buyer?.id, buyerName);
+    const hash = fingerprint(items, input.note, saleType, buyer?.id, buyerName, buyerPhone);
     const cartSignature = saleType === 'wholesale'
       ? JSON.stringify(items.map(({ productId, variationId, quantity }) => ({ productId, variationId, quantity }))) : '';
     const prepareOrder = () => this.exclusive(`prepare:${input.idempotencyKey}`, async () => {
@@ -499,10 +502,10 @@ export class SalesService {
       const time = now();
       const number = `DEMO-${id.slice(0, 8).toUpperCase()}`;
       localTransaction(this.db, () => {
-        this.db.prepare('INSERT INTO sales(id,idempotency_key,fingerprint,number,status,currency,cashier_id,cashier_name,note,created_at,updated_at,shift_id,sale_type,buyer_id,buyer_name,trade_quote_json,trade_approved_by_id,trade_approved_by_name,trade_approved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        this.db.prepare('INSERT INTO sales(id,idempotency_key,fingerprint,number,status,currency,cashier_id,cashier_name,note,created_at,updated_at,shift_id,sale_type,buyer_id,buyer_name,buyer_phone,trade_quote_json,trade_approved_by_id,trade_approved_by_name,trade_approved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(id, input.idempotencyKey, hash, number, 'creating', this.config.currency, user.id, user.name, input.note, time, time, shift?.id || null,
             // v4's CHECK constraint uses `trade` for historical Wholesale.
-            saleType === 'wholesale' ? 'trade' : 'retail', buyer?.id || null, buyerName, saleType === 'wholesale' ? JSON.stringify(items) : null,
+            saleType === 'wholesale' ? 'trade' : 'retail', buyer?.id || null, buyerName, buyerPhone, saleType === 'wholesale' ? JSON.stringify(items) : null,
             saleType === 'wholesale' ? user.id : null, saleType === 'wholesale' ? user.name : null, saleType === 'wholesale' ? time : null);
         saleEvent(this.db, id, 'sale.prepare_intent', user.id, { amountCents: agreedTotal || null,
           details: { saleType, shiftId: shift?.id || null, lineCount: items.length } });
@@ -551,7 +554,7 @@ export class SalesService {
           remoteAttempted = true;
           const created = await this.api.createOrder({
             status: 'pending', payment_method: '', payment_method_title: 'In-store payment pending',
-            ...(buyerName ? { billing: { first_name: buyerName } } : {}),
+            ...(buyerName || buyerPhone ? { billing: { ...(buyerName ? { first_name: buyerName } : {}), ...(buyerPhone ? { phone: buyerPhone } : {}) } } : {}),
             line_items: items.map((i, index) => ({ product_id: i.productId, ...(i.variationId ? { variation_id: i.variationId } : {}), quantity: i.quantity,
               ...(quote ? { meta_data: [
                 { key: 'Mansu agreed unit gross (GHS)', value: asDecimal(quote[index].agreedUnitPrice) },

@@ -11,6 +11,8 @@ export const prepareSchema = z.object({
   // for outstanding orders made by the previous named-buyer checkout.
   buyerId: z.string().uuid().optional(),
   buyerName: z.string().trim().max(120).optional(),
+  // Optional buyer phone (owner decision, 5 Dec 2026) for retail and wholesale.
+  buyerPhone: z.string().trim().max(40).optional(),
   wholesaleApproved: z.boolean().optional().default(false),
   items: z.array(z.object({
     productId: z.number().int().positive(), variationId: z.number().int().min(0).optional().default(0),
@@ -18,14 +20,15 @@ export const prepareSchema = z.object({
   }).strict()).min(1).max(100),
   note: z.string().trim().max(250).optional().default(''),
 }).strict().superRefine((value, ctx) => {
+  // eslint-disable-next-line no-control-regex -- Buyer names appear on orders, receipts and exports.
+  if (value.buyerName && (value.buyerName.length < 2 || /[\u0000-\u001f\u007f]/.test(value.buyerName))) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Use a single-line buyer name of at least two characters, or leave it blank.' });
+  if (value.buyerPhone && !normalizePhone(value.buyerPhone)) ctx.addIssue({ code: 'custom', path: ['buyerPhone'], message: 'Enter a phone number of 9 to 15 digits (for example 024 123 4567 or +233 24 123 4567), or leave it blank.' });
   if (value.saleType === 'wholesale') {
-    // eslint-disable-next-line no-control-regex -- Buyer names appear on orders, receipts and exports.
-    if (value.buyerName && (value.buyerName.length < 2 || /[\u0000-\u001f\u007f]/.test(value.buyerName))) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Use a single-line buyer name of at least two characters, or leave it blank.' });
     if (value.buyerId && value.buyerName) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Provide either a buyer name or an existing buyer ID, not both.' });
     value.items.forEach((item, i) => { if (item.agreedUnitPrice === undefined) ctx.addIssue({ code: 'custom', path: ['items', i, 'agreedUnitPrice'], message: 'Enter an agreed tax-inclusive unit price for every wholesale line.' }); });
     if (!value.wholesaleApproved) ctx.addIssue({ code: 'custom', path: ['wholesaleApproved'], message: 'An owner or manager must approve the wholesale quote before preparing an order.' });
   } else {
-    if (value.buyerId || value.buyerName !== undefined || value.wholesaleApproved) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Buyer and approval require a wholesale sale.' });
+    if (value.buyerId || value.wholesaleApproved) ctx.addIssue({ code: 'custom', path: ['buyerId'], message: 'A saved buyer and approval require a wholesale sale.' });
     value.items.forEach((item, i) => { if (item.agreedUnitPrice !== undefined) ctx.addIssue({ code: 'custom', path: ['items', i, 'agreedUnitPrice'], message: 'Retail prices come from WooCommerce; do not send prices from the browser.' }); });
   }
 });
@@ -39,6 +42,17 @@ export const paymentSchema = z.object({
   // be long digit strings, so the card-number guard applies to card only.
   if (value.method === 'card' && /\d{13,19}/.test(value.reference.replace(/\D/g, ''))) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Never enter a full card number. Use the merchant or terminal reference.' });
 });
+
+// Keep a leading + and the digits only: "024 123 4567" -> "0241234567".
+// Returns '' for blank input and null for anything that is not 9-15 digits.
+export function normalizePhone(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (!/^\+?[\d\s().-]+$/.test(text)) return null;
+  const digits = text.replace(/\D/g, '');
+  if (digits.length < 9 || digits.length > 15) return null;
+  return `${text.startsWith('+') ? '+' : ''}${digits}`;
+}
 
 export function normalizeItems(items) {
   const merged = new Map();

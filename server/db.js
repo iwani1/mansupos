@@ -9,7 +9,7 @@ import { assertLedgerIdentity, initializeLedgerIdentity, ledgerInfo } from './le
 // Preserve the public server API while the desktop ledger imports only the
 // password code, not demo products and the central database migrations.
 export { hashPassword, verifyPassword, passwordProblem } from './passwords.js';
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 function migrate(db, targetVersion = SCHEMA_VERSION) {
   db.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);`);
@@ -191,6 +191,9 @@ function migrate(db, targetVersion = SCHEMA_VERSION) {
         CREATE TRIGGER closed_shifts_no_delete BEFORE DELETE ON shifts WHEN OLD.status='closed' BEGIN SELECT RAISE(ABORT,'Closed shifts are immutable'); END;
       `);
     },
+    // v10 (owner decision, 5 Dec 2026): optional buyer phone for retail and
+    // wholesale sales. Additive only: existing rows keep an empty phone.
+    () => db.exec(`ALTER TABLE sales ADD COLUMN buyer_phone TEXT NOT NULL DEFAULT '';`),
   ];
   if (current > migrations.length) throw new Error('POS ledger schema is newer than this application. Do not downgrade a trading ledger.');
   for (let version = current + 1; version <= targetVersion; version++) {
@@ -225,7 +228,7 @@ export function openDatabase(config) {
     // A fully migrated v9 ledger must always have an identity, including after
     // a later bootstrap/seed error. Bind new or legacy non-live ledgers BEFORE
     // the v9 step; legacy live ledgers require the separate offline review.
-    migrate(db, SCHEMA_VERSION - 1);
+    migrate(db, 8);
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare('INSERT OR IGNORE INTO app_meta(key,value) VALUES (?,?)').run('mode', config.mode);
@@ -308,7 +311,7 @@ export function saleView(row) {
   return {
     id: row.id, number: row.number, wooOrderId: row.woo_order_id, status: row.status,
     onlineBridge: Boolean(row.online_bridge), // Informational only; never authorizes a write.
-    saleType: wholesale ? 'wholesale' : 'retail', buyerId: row.buyer_id || null, buyerName: row.buyer_name || '',
+    saleType: wholesale ? 'wholesale' : 'retail', buyerId: row.buyer_id || null, buyerName: row.buyer_name || '', buyerPhone: row.buyer_phone || '',
     wholesaleApprovedById: row.trade_approved_by_id || null, wholesaleApprovedByName: row.trade_approved_by_name || '', wholesaleApprovedAt: row.trade_approved_at || null,
     agreedTotal: quote?.reduce((sum, item) => sum + item.agreedUnitPrice * item.quantity, 0) ?? null,
     paymentMethod: row.payment_method, paymentReference: row.payment_reference,
