@@ -325,6 +325,17 @@ Bottom-centre on desktop, above any bottom bar on phones; ink background, white 
 - Option picker: no option is preselected unless exactly one can be sold; the primary reads "Choose a size" until a choice is made. Sizes are ordered XXXS→5XL, then numerically.
 - Payment: amount due on one row (label left, figure right); method buttons Cash, MoMo, Bank transfer and Card in one row of four 56px buttons (icon over label, the selected border alone marks the choice), and a 2×2 grid of 48px icon-beside-label buttons at 640px and below; **Cash stays preselected**, an accepted exception to the no-preselection rule, because it is the counter's most common method. MoMo, Bank transfer and Card show one reference field marked "(optional)" instead of the cash fields. Cash received is a 56px right-aligned field with a GH₵ prefix and up to four quick-cash amounts; change due (or "Short by") is announced live; Enter pays when the payment is valid.
 
+### Receipt (5 Dec 2026)
+
+Printed on 58/80 mm thermal paper (and A4), so it is the one surface with no tints, greys or fills: everything prints in ink (print forces pure black) and hierarchy comes from size, weight and capitals. Sizes are in em of the paper's base size so the 58 mm, 80 mm and A4 print widths scale it. Order, top to bottom:
+- Warning banners (demo, synthetic test, offline till) in a 1.5px solid box, bold capitals. Wording never changes.
+- Business name 1.6em/800 with wide tracking, "IN-STORE COLLECTION" 0.72em/600 capitals, then address / Tel / Tax ID centred.
+- Solid rule; label/value rows (Receipt in bold, Date with the year, Cashier, WooCommerce order; wholesale adds Sale type and Agreed prices).
+- Dashed rule; CUSTOMER (BUYER on wholesale) block when entered: name 1.1em/700, phone grouped for reading ("024 123 4567").
+- Dashed rule; "ITEMS · n" label, then each line: name 600 with the line amount right, and option and "qty × unit" under it; dotted rule between lines.
+- Dashed rule; Subtotal (and tax); then TOTAL as the one large figure (1.55em/800) between two solid rules; Payment in bold, then reference, or Cash received and Change (bold).
+- Solid rule; footer text, the payment note, and "Made for your everyday style." in bold.
+
 ### Dashboard patterns
 
 - Overview leads with **"Needs attention"**: a list of actionable items (unpaid orders, low-stock items, open shift, recovery queue), each with a count and a direct action.

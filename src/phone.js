@@ -11,3 +11,14 @@ export function normalizePhone(value) {
 }
 
 export const phoneHint = 'Enter 9 to 15 digits, for example 024 123 4567, or leave it blank.';
+
+// Display only: group a stored Ghana number for reading ("0241234567" ->
+// "024 123 4567", "+233241234567" -> "+233 24 123 4567"); others unchanged.
+export function formatPhone(value) {
+  const text = String(value || '');
+  let m = text.match(/^(0\d{2})(\d{3})(\d{4})$/);
+  if (m) return `${m[1]} ${m[2]} ${m[3]}`;
+  m = text.match(/^\+233(\d{2})(\d{3})(\d{4})$/);
+  if (m) return `+233 ${m[1]} ${m[2]} ${m[3]}`;
+  return text;
+}

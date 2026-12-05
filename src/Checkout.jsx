@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom';
 import { Check, CheckCircle2, Printer, ShieldCheck, LoaderCircle, Info } from 'lucide-react';
 import { api, money, dateTime, methodLabel } from './api.js';
 import { Modal, Notice, PaymentIcon } from './components.jsx';
+import { formatPhone } from './phone.js';
+import './receipt.css';
 import { autoPrintReceipt, browserAutoPrintEnabled, hasTillPrinting, printReceipt, setBrowserAutoPrint } from './print-receipt.js';
 
 export function WholesaleQuoteDetails({ sale }) {
-  return <section className="wholesale-payment-quote" aria-label="Approved wholesale quote"><div><strong>Wholesale{sale.buyerName ? ` · ${sale.buyerName}` : ' · buyer not recorded'}{sale.buyerPhone ? ` · ${sale.buyerPhone}` : ''}</strong><small>Approved by {sale.wholesaleApprovedByName} · {dateTime(sale.wholesaleApprovedAt)}</small></div>
+  return <section className="wholesale-payment-quote" aria-label="Approved wholesale quote"><div><strong>Wholesale{sale.buyerName ? ` · ${sale.buyerName}` : ' · buyer not recorded'}{sale.buyerPhone ? ` · ${formatPhone(sale.buyerPhone)}` : ''}</strong><small>Approved by {sale.wholesaleApprovedByName} · {dateTime(sale.wholesaleApprovedAt)}</small></div>
     {sale.items.map(item => <div key={`${item.productId}:${item.variationId}`} className="wholesale-quote-line"><span>{item.name || `Product #${item.productId}`}{item.label ? ` · ${item.label}` : ''}<small>{item.quantity} × {money(item.agreedUnitPrice)}{Number(sale.tax) > 0 ? ' · tax included' : ''} · Catalogue {item.cataloguePrice == null ? 'not captured' : money(item.cataloguePrice)}</small></span><strong>{money(item.agreedLineTotal)}</strong></div>)}
     <div className="wholesale-quote-total"><span>Final agreed amount{Number(sale.tax) > 0 ? ' · tax included' : ''}</span><strong>{money(sale.agreedTotal)}</strong></div></section>;
 }
@@ -119,13 +121,69 @@ export function Receipt({ sale, config, onClose, fresh = false }) {
   return <>{createPortal(<div id="print-root" aria-hidden="true"><ReceiptPaper sale={sale} config={config} width={width} /></div>, document.body)}<Modal title="Sale receipt" subtitle={config.onlineBridgeLocalTest && sale.onlineBridge ? 'Synthetic local test only · not proof of a live purchase.' : 'Ready to print or keep for your records.'} onClose={onClose} className="receipt-dialog ds"><div className="modal-body receipt-body"><div className="receipt-success" role="status"><CheckCircle2 size={24} aria-hidden="true" /><div><h3>{config.onlineBridgeLocalTest && sale.onlineBridge ? 'Synthetic fixture complete' : config.mode === 'demo' ? 'Demo sale complete' : config.mode === 'desktop' && sale.paymentMethod === 'momo' ? 'MoMo UNVERIFIED — hold goods' : 'Payment recorded'}</h3><p>{config.onlineBridgeLocalTest && sale.onlineBridge ? 'Local synthetic Woo order only. No real cash, goods or live receipt are authorised.' : config.mode === 'demo' ? 'Inventory updated in the demo workspace only.' : config.mode === 'desktop' ? sale.paymentMethod === 'momo' ? 'This is a reference notice, not proof of payment or permission to release goods.' : `Cash recorded locally. ${sale.syncState === 'acked' ? 'Woo sync acknowledged.' : 'Woo synchronization is still pending.'}` : 'Order saved to WooCommerce. Stock is managed by the store.'}</p></div></div><div className="receipt-settings"><div className="receipt-controls"><label htmlFor="paper-width">Paper width</label><select id="paper-width" value={width} onChange={e => setWidth(e.target.value)}><option value="80">80 mm thermal</option><option value="58">58 mm thermal</option><option value="a4">A4 / standard printer</option></select></div>{showBrowserAuto && !locked && <label className="receipt-auto-print"><input type="checkbox" checked={browserAuto} onChange={e => { const on = e.target.checked; if (setBrowserAutoPrint(on)) setBrowserAuto(on); }} /><span>Print automatically after each sale on this device<small>For no print dialog, start the installed app with kiosk printing. See Help.</small></span></label>}</div><ReceiptPaper sale={sale} config={config} width={width} />{autoPrinted && <p className="field-hint center" role="status"><Printer size={14} aria-hidden="true" /> Receipt sent to the printer automatically.</p>}<p className="field-hint center">Printing uses the system printer driver. Test paper size and alignment on the actual Windows printer before accepting live sales.</p></div><div className="modal-footer" role="group" aria-label="Dialog actions"><button className="button secondary" onClick={onClose}>Done</button><button className="button primary" onClick={printReceipt} disabled={config.onlineBridgeLocalTest && sale.onlineBridge}><Printer size={18} aria-hidden="true" />{config.onlineBridgeLocalTest && sale.onlineBridge ? 'Printing locked for local test' : 'Print receipt'}</button></div></Modal></>;
 }
 
+// Receipt (DESIGN.md "Receipt"): printed on 58/80 mm thermal paper, so black
+// only, hierarchy from size, weight and capitals, sizes in em so the print
+// widths scale it. Every warning banner and payment note is unchanged.
+const receiptDate = value => value ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }).format(new Date(value)) : '';
+
 function ReceiptPaper({ sale, config, width }) {
-  return <div className={`receipt-paper paper-${width}`}>
-    {config.mode === 'demo' && <div className="receipt-demo">DEMO — NOT A PAYMENT RECEIPT</div>}
-    {config.onlineBridgeLocalTest && sale.onlineBridge && <div className="receipt-demo">SYNTHETIC LOCAL TEST — NOT A LIVE RECEIPT — NO REAL CASH</div>}
-    {config.mode === 'desktop' && <div className="receipt-demo">{sale.paymentMethod === 'momo' ? 'PAYMENT UNVERIFIED — NOT A PAID RECEIPT — HOLD GOODS' : sale.syncState === 'acked' ? 'LOCAL CASH RECEIPT — WOO SYNC ACKNOWLEDGED' : 'LOCAL CASH RECEIPT — WOO SYNC PENDING'}</div>}
-    <div className="receipt-brand">{(config.businessName || 'MansutRENDZGH').toUpperCase()}<span>IN-STORE COLLECTION</span></div>{(config.businessAddress || config.businessPhone || config.businessTaxId) && <div className="receipt-business">{config.businessAddress && <span>{config.businessAddress}</span>}{config.businessPhone && <span>Tel: {config.businessPhone}</span>}{config.businessTaxId && <span>Tax ID: {config.businessTaxId}</span>}</div>}<div className="receipt-rule" /><div className="receipt-meta"><span>Receipt</span><strong>{sale.number}</strong><span>Date</span><strong>{dateTime(sale.paidAt || sale.createdAt)}</strong><span>Cashier</span><strong>{sale.cashierName}</strong>{sale.saleType !== 'wholesale' && <>{sale.buyerName && <><span>Customer</span><strong>{sale.buyerName}</strong></>}{sale.buyerPhone && <><span>Phone</span><strong>{sale.buyerPhone}</strong></>}</>}{sale.saleType === 'wholesale' && <><span>Sale type</span><strong>Wholesale</strong>{sale.buyerName && <><span>Buyer</span><strong>{sale.buyerName}</strong></>}{sale.buyerPhone && <><span>Phone</span><strong>{sale.buyerPhone}</strong></>}<span>Agreed prices</span><strong>{Number(sale.tax) > 0 ? 'Tax included' : 'Final price'} · approved by {sale.wholesaleApprovedByName}</strong></>}{sale.wooOrderId && <><span>WooCommerce</span><strong>#{sale.wooOrderId}</strong></>}</div><div className="receipt-rule" />
-    {sale.items.map((item,i) => <div className="receipt-item" key={i}><div><strong>{item.name}</strong>{item.label && <span>Option: {item.label}</span>}<small>{item.quantity} × {money(sale.saleType === 'wholesale' ? item.agreedUnitPrice : item.price)}{sale.saleType === 'wholesale' && Number(sale.tax) > 0 ? ' · tax included' : ''}</small></div><strong>{money(sale.saleType === 'wholesale' ? item.agreedLineTotal : (item.total ?? item.price * item.quantity))}</strong></div>)}
-    <div className="receipt-rule" /><div className="receipt-meta"><span>{sale.saleType === 'wholesale' && Number(sale.tax) > 0 ? 'Net before tax' : 'Subtotal'}</span><strong>{money(sale.subtotal)}</strong>{Number(sale.tax) > 0 && <><span>{sale.saleType === 'wholesale' ? 'Included tax' : 'Tax'}</span><strong>{money(sale.tax)}</strong></>}<span className="receipt-total">Total</span><strong className="receipt-total">{money(sale.total)}</strong><span>Payment</span><strong>{methodLabel[sale.paymentMethod] || 'Unpaid'}</strong>{sale.paymentMethod === 'cash' ? <><span>Cash received</span><strong>{money(sale.tendered)}</strong><span>Change</span><strong>{money(sale.changeDue)}</strong></> : sale.paymentReference ? <><span>External ref.</span><strong className="receipt-reference">{sale.paymentReference}</strong></> : null}</div><div className="receipt-rule" /><p className="receipt-footer">{config.receiptFooter}</p>{config.mode !== 'demo' && <p className="receipt-payment-note">{config.onlineBridgeLocalTest && sale.onlineBridge ? 'Synthetic local development only. No real money or goods moved; not a customer receipt.' : config.mode === 'desktop' ? sale.paymentMethod === 'momo' ? 'UNVERIFIED MoMo reference. No payment is confirmed; do not release goods.' : 'Cash counted on this computer. Keep this receipt until Woo synchronization is acknowledged.' : sale.paymentMethod === 'cash' ? 'Cash payment recorded at the counter.' : 'Payment collected externally; recorded in POS.'}</p>}<p className="receipt-thanks">Made for your everyday style.</p>
+  const wholesale = sale.saleType === 'wholesale';
+  const taxed = Number(sale.tax) > 0;
+  const units = sale.items.reduce((sum, item) => sum + item.quantity, 0);
+  const banners = [
+    config.mode === 'demo' && 'DEMO — NOT A PAYMENT RECEIPT',
+    config.onlineBridgeLocalTest && sale.onlineBridge && 'SYNTHETIC LOCAL TEST — NOT A LIVE RECEIPT — NO REAL CASH',
+    config.mode === 'desktop' && (sale.paymentMethod === 'momo' ? 'PAYMENT UNVERIFIED — NOT A PAID RECEIPT — HOLD GOODS' : sale.syncState === 'acked' ? 'LOCAL CASH RECEIPT — WOO SYNC ACKNOWLEDGED' : 'LOCAL CASH RECEIPT — WOO SYNC PENDING'),
+  ].filter(Boolean);
+  const paymentNote = config.mode === 'demo' ? '' : config.onlineBridgeLocalTest && sale.onlineBridge ? 'Synthetic local development only. No real money or goods moved; not a customer receipt.'
+    : config.mode === 'desktop' ? sale.paymentMethod === 'momo' ? 'UNVERIFIED MoMo reference. No payment is confirmed; do not release goods.' : 'Cash counted on this computer. Keep this receipt until Woo synchronization is acknowledged.'
+    : sale.paymentMethod === 'cash' ? 'Cash payment recorded at the counter.' : 'Payment collected externally; recorded in POS.';
+  return <div className={`receipt-paper rx paper-${width}`}>
+    {banners.map(text => <div className="receipt-demo rx-alert" key={text}>{text}</div>)}
+    <div className="rx-head">
+      <div className="receipt-brand rx-brand">{(config.businessName || 'MansutRENDZGH').toUpperCase()}</div>
+      <div className="rx-kind">IN-STORE COLLECTION</div>
+      {(config.businessAddress || config.businessPhone || config.businessTaxId) && <div className="receipt-business rx-business">{config.businessAddress && <span>{config.businessAddress}</span>}{config.businessPhone && <span>Tel: {config.businessPhone}</span>}{config.businessTaxId && <span>Tax ID: {config.businessTaxId}</span>}</div>}
+    </div>
+    <div className="rx-rule rx-rule-strong" />
+    <dl className="rx-rows">
+      <dt>Receipt</dt><dd className="rx-strong">{sale.number}</dd>
+      <dt>Date</dt><dd>{receiptDate(sale.paidAt || sale.createdAt)}</dd>
+      <dt>Cashier</dt><dd>{sale.cashierName}</dd>
+      {sale.wooOrderId && <><dt>WooCommerce</dt><dd>#{sale.wooOrderId}</dd></>}
+      {wholesale && <><dt>Sale type</dt><dd>Wholesale</dd><dt>Agreed prices</dt><dd>{taxed ? 'Tax included' : 'Final price'} · approved by {sale.wholesaleApprovedByName}</dd></>}
+    </dl>
+    {(sale.buyerName || sale.buyerPhone) && <><div className="rx-rule" /><div className="rx-customer">
+      <div className="rx-label">{wholesale ? 'Buyer' : 'Customer'}</div>
+      {sale.buyerName && <div className="rx-customer-name">{sale.buyerName}</div>}
+      {sale.buyerPhone && <div className="rx-customer-phone">{formatPhone(sale.buyerPhone)}</div>}
+    </div></>}
+    <div className="rx-rule" />
+    <div className="rx-label rx-items-head">Items · {units}</div>
+    <ul className="rx-items">{sale.items.map((item, i) => {
+      const unit = wholesale ? item.agreedUnitPrice : item.price;
+      const line = wholesale ? item.agreedLineTotal : (item.total ?? item.price * item.quantity);
+      return <li className="receipt-item rx-item" key={i}>
+        <div className="rx-item-main"><strong>{item.name}</strong><span className="rx-amount">{money(line)}</span></div>
+        <div className="rx-item-sub">{item.label && <span>Option: {item.label}</span>}<span>{item.quantity} × {money(unit)}{wholesale && taxed ? ' · tax included' : ''}</span></div>
+      </li>;
+    })}</ul>
+    <div className="rx-rule" />
+    <dl className="rx-rows rx-sums">
+      <dt>{wholesale && taxed ? 'Net before tax' : 'Subtotal'}</dt><dd>{money(sale.subtotal)}</dd>
+      {taxed && <><dt>{wholesale ? 'Included tax' : 'Tax'}</dt><dd>{money(sale.tax)}</dd></>}
+    </dl>
+    <div className="rx-total"><span>Total</span><strong>{money(sale.total)}</strong></div>
+    <dl className="rx-rows rx-pay">
+      <dt>Payment</dt><dd className="rx-strong">{methodLabel[sale.paymentMethod] || 'Unpaid'}</dd>
+      {sale.paymentMethod === 'cash' ? <><dt>Cash received</dt><dd>{money(sale.tendered)}</dd><dt className="rx-strong">Change</dt><dd className="rx-strong">{money(sale.changeDue)}</dd></>
+        : sale.paymentReference ? <><dt>External ref.</dt><dd className="rx-reference">{sale.paymentReference}</dd></> : null}
+    </dl>
+    <div className="rx-rule rx-rule-strong" />
+    <div className="rx-foot">
+      {config.receiptFooter && <p className="receipt-footer">{config.receiptFooter}</p>}
+      {paymentNote && <p className="receipt-payment-note rx-note">{paymentNote}</p>}
+      <p className="receipt-thanks rx-thanks">Made for your everyday style.</p>
+    </div>
   </div>;
 }

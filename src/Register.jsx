@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Search, ScanLine, RefreshCw, Plus, Minus, Trash2, ShoppingBag, ArrowRight, X, Pause, Play, StickyNote, UserRound, Check, WifiOff, LayoutGrid, List, Banknote, ShieldCheck, LoaderCircle, Info } from 'lucide-react';
 import { api, money, uuid } from './api.js';
-import { normalizePhone, phoneHint } from './phone.js';
+import { formatPhone, normalizePhone, phoneHint } from './phone.js';
 import { IconButton, ProductImage, Empty, Modal, Notice, NoResults, SellingModeSwitch, ConfirmDialog } from './components.jsx';
 import { available, physicallyInStock, allowsBackorders, hasKnownStock, stockUnknown, ownershipUnknown, onBackorder, takesLastUnit } from './stock.js';
 
@@ -309,7 +309,7 @@ export default function Register({ active = true, catalog, catalogLoading = fals
         <div className="cart-bottom"><div className="cart-details" ref={cartDetailsRef} role="region" aria-label="Sale summary" tabIndex={0}>
           <div className="cart-tools"><button type="button" onClick={() => setShowNote(!showNote)} aria-expanded={showNote}><StickyNote size={18} />{note ? 'Edit note' : 'Add note'}</button><button type="button" disabled={!cart.length} onClick={hold}><Pause size={18} />Hold sale</button><button type="button" disabled={!cart.length} onClick={() => setConfirm({ title: 'Clear this sale?', body: `The ${count} ${count === 1 ? 'item' : 'items'} in this sale will be removed. No order has been created, so nothing else changes.`, label: 'Clear sale', action: () => { setCart([]); setNote(''); setBuyer({ name: '', phone: '' }); setShowBuyer(false); } })}><Trash2 size={18} />Clear</button></div>
           {showNote && <textarea className="sale-note" aria-label="Sale note" placeholder="For example: customer collecting at 4pm" value={note} maxLength={250} onChange={e => setNote(e.target.value)} />}
-          {!desktop && <button type="button" className="sale-buyer-toggle" onClick={() => setShowBuyer(!showBuyer)} aria-expanded={showBuyer} aria-controls="sale-buyer"><UserRound size={18} aria-hidden="true" /><span>{buyerName || buyerPhone ? [buyerName, buyerPhone].filter(Boolean).join(' · ') : 'Add customer (optional)'}</span>{(buyerName || buyerPhone) && <small>Edit</small>}</button>}
+          {!desktop && <button type="button" className="sale-buyer-toggle" onClick={() => setShowBuyer(!showBuyer)} aria-expanded={showBuyer} aria-controls="sale-buyer"><UserRound size={18} aria-hidden="true" /><span>{buyerName || buyerPhone ? [buyerName, formatPhone(buyerPhone)].filter(Boolean).join(' · ') : 'Add customer (optional)'}</span>{(buyerName || buyerPhone) && <small>Edit</small>}</button>}
           {showBuyer && !desktop && <fieldset className="sale-buyer" id="sale-buyer"><legend>Customer (optional)</legend>
             <label htmlFor="sale-buyer-name">Name</label><input id="sale-buyer-name" className="input" value={buyer.name} maxLength={120} autoComplete="off" aria-invalid={!buyerNameValid} aria-describedby={!buyerNameValid ? 'sale-buyer-name-error' : undefined} onChange={e => setBuyer({ ...buyer, name: e.target.value })} />
             {!buyerNameValid && <small className="field-error" id="sale-buyer-name-error">Use at least two characters, or leave it blank.</small>}

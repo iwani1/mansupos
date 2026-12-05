@@ -1,0 +1,66 @@
+/* Sale receipt (DESIGN.md "Receipt"; MASTER.md "Receipt"). Printed on 58/80 mm
+   thermal paper and A4: ink only (print forces pure black), no grey text or
+   fills, hierarchy from size, weight and capitals. Sizes are in em so the
+   print widths in styles.css (10px / 8px / 12px) scale the whole receipt.
+   Scoped to `.receipt-paper.rx`; the legacy in-store receipt keeps its look. */
+
+html body .receipt-paper.rx { width: 300px; margin: 0 auto; padding: 24px 20px; background: var(--surface); color: var(--ink); font: 400 12px/1.45 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: left; }
+html body .receipt-paper.rx.paper-58 { width: 220px; padding: 18px 12px; font-size: 10.5px; }
+html body .receipt-paper.rx.paper-a4 { width: 100%; max-width: 460px; padding: 32px; font-size: 13px; }
+html body .receipt-paper.rx * { color: inherit; font-family: inherit; letter-spacing: inherit; }
+html body .receipt-paper.rx dl, html body .receipt-paper.rx dd, html body .receipt-paper.rx ul, html body .receipt-paper.rx p { margin: 0; padding: 0; }
+
+/* Warning banners (demo, synthetic test, offline till): boxed, bold capitals. */
+html body .receipt-paper.rx .rx-alert { margin: 0 0 1.2em; padding: .55em .6em; border: 1.5px solid currentColor; font: 700 .76em/1.35 var(--font-sans); letter-spacing: .08em; text-align: center; }
+
+/* Header */
+html body .receipt-paper.rx .rx-head { text-align: center; }
+html body .receipt-paper.rx .rx-brand { font: 800 1.6em/1.1 var(--font-sans); letter-spacing: .08em; text-align: center; overflow-wrap: anywhere; }
+html body .receipt-paper.rx .rx-kind { margin-top: .45em; font: 600 .72em/1.2 var(--font-sans); letter-spacing: .22em; }
+html body .receipt-paper.rx .rx-business { display: grid; gap: .15em; margin-top: .7em; font-size: .85em; text-align: center; }
+
+/* Rules: dashed between sections, solid around the head and foot. */
+html body .receipt-paper.rx .rx-rule { margin: 1.1em 0; border-top: 1px dashed currentColor; }
+html body .receipt-paper.rx .rx-rule-strong { border-top: 1.5px solid currentColor; }
+
+/* Label / value rows */
+html body .receipt-paper.rx .rx-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4em 1em; }
+html body .receipt-paper.rx .rx-rows dt { font-weight: 400; }
+html body .receipt-paper.rx .rx-rows dd { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+html body .receipt-paper.rx .rx-strong { font-weight: 700 !important; }
+html body .receipt-paper.rx .rx-reference { font-size: .9em; }
+html body .receipt-paper.rx .rx-label { font: 700 .72em/1.2 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; }
+
+/* Customer / buyer */
+html body .receipt-paper.rx .rx-customer { display: grid; gap: .2em; }
+html body .receipt-paper.rx .rx-customer .rx-label { margin-bottom: .2em; }
+html body .receipt-paper.rx .rx-customer-name { font: 700 1.1em/1.3 var(--font-sans); overflow-wrap: anywhere; }
+html body .receipt-paper.rx .rx-customer-phone { font-weight: 500; }
+
+/* Items */
+html body .receipt-paper.rx .rx-items-head { margin-bottom: .5em; }
+html body .receipt-paper.rx .rx-items { list-style: none; }
+html body .receipt-paper.rx .rx-item { display: block; padding: .45em 0; }
+html body .receipt-paper.rx .rx-item + .rx-item { border-top: 1px dotted currentColor; }
+html body .receipt-paper.rx .rx-item-main { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; }
+html body .receipt-paper.rx .rx-item-main strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+html body .receipt-paper.rx .rx-amount { flex: none; font-weight: 600; white-space: nowrap; }
+html body .receipt-paper.rx .rx-item-sub { display: flex; flex-wrap: wrap; gap: 0 .9em; margin-top: .15em; font-size: .88em; }
+html body .receipt-paper.rx .rx-item-sub span { display: inline; margin: 0; font-size: inherit; }
+
+/* Total: the one large figure, between two solid rules. */
+html body .receipt-paper.rx .rx-sums { margin-bottom: .8em; }
+html body .receipt-paper.rx .rx-total { display: flex; align-items: baseline; justify-content: space-between; gap: 1em; margin: 0 0 .8em; padding: .55em 0; border-top: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; }
+html body .receipt-paper.rx .rx-total span { font: 800 1em/1 var(--font-sans); letter-spacing: .14em; text-transform: uppercase; }
+html body .receipt-paper.rx .rx-total strong { font: 800 1.55em/1.1 var(--font-sans); white-space: nowrap; }
+
+/* Footer */
+html body .receipt-paper.rx .rx-foot { display: grid; gap: .5em; text-align: center; }
+html body .receipt-paper.rx .rx-foot p { margin: 0; text-align: center; font-size: .9em; }
+html body .receipt-paper.rx .rx-note { font-size: .82em !important; }
+html body .receipt-paper.rx .rx-thanks { margin-top: .2em; font: 700 1em/1.3 var(--font-sans) !important; font-style: normal; }
+
+@media print {
+  #print-root .receipt-paper.rx { background: #fff !important; }
+  #print-root .receipt-paper.rx .rx-item { break-inside: avoid; }
+}

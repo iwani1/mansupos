@@ -387,6 +387,9 @@ The register's cart is the one place type gets large: the amount due in Figure L
 
 Optional buyer details (5 Dec 2026): the cart's Customer button opens Name and Phone fields under the cart tools, and the wholesale quote has Buyer name and Buyer phone side by side. Both are optional; an invalid phone (not 9 to 15 digits) shows its own red line and the charge button's reason says to fix or clear it. The details print on the receipt, show in Sales history (with a `tel:` link in Order details) and go to the WooCommerce order's billing name and phone.
 
+### Receipt
+The receipt (`ReceiptPaper` in `src/Checkout.jsx`, styled by `src/receipt.css` under `.receipt-paper.rx`) prints on thermal paper, so it uses ink only with no grey text or fills; hierarchy is size, weight and capitals, in em so the 58 mm, 80 mm and A4 widths scale it. Banners, then the business header, a solid rule, Receipt / Date (with year) / Cashier rows, the Customer or Buyer block when entered, the items with the line amount on the right, Subtotal, the TOTAL between two solid rules, then the payment rows and the footer. Phone numbers display grouped ("024 123 4567") on the receipt, in Sales history and in the cart. The legacy in-store cash receipt keeps its old look.
+
 ### Motion
 Transitions use `cubic-bezier(.2,0,0,1)`: 100ms press, 150ms hover/focus colour, 180ms dialog/sheet/toast enter, 120ms exit, animating only opacity and transform. A newly added cart line gets a brief Rosé Wash fade. There are no entrance, stagger, scroll, hover-lift, scale or blur effects. Reduced motion keeps only a ≤100ms opacity change.
 

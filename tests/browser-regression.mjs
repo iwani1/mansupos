@@ -241,7 +241,7 @@ await check('Payments (demo)', 'Optional customer: invalid phone blocks with a r
   await page.getByRole('checkbox', { name: /demo payment record/ }).check();
   await page.getByRole('button', { name: 'Complete demo sale' }).click();
   await page.getByRole('heading', { name: 'Demo sale complete' }).waitFor();
-  assert((await page.getByRole('dialog').innerText()).includes('0245550101'), 'phone missing on receipt');
+  assert((await page.getByRole('dialog').innerText()).includes('024 555 0101'), 'phone missing on receipt');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const last = ((await sales(page)).sales || [])[0];
   assert(last.buyerName === 'Regression Buyer' && last.buyerPhone === '0245550101', JSON.stringify([last.buyerName, last.buyerPhone]));
