@@ -327,14 +327,14 @@ Bottom-centre on desktop, above any bottom bar on phones; ink background, white 
 
 ### Receipt (5 Dec 2026)
 
-Printed on 58/80 mm thermal paper (and A4), so it is the one surface with no tints, greys or fills: everything prints in ink (print forces pure black) and hierarchy comes from size, weight and capitals. Sizes are in em of the paper's base size so the 58 mm, 80 mm and A4 print widths scale it. Order, top to bottom:
+Printed on 58/80 mm thermal paper (and A4), so it is the one surface with no tints, greys or fills: everything prints in ink (print forces pure black) and hierarchy comes from size, weight and capitals. Sizes are in em of the paper's base size. Thermal text fills the paper edge to edge, like the shop's previous till (owner request, 5 Dec 2026): 80 mm prints 76 mm wide at a 13.5px base, 58 mm prints 54 mm wide at 10px, with 1mm padding and a 2mm page margin; the on-screen preview uses the same base size at the same width. A4 stays 13px. Order, top to bottom:
 - Warning banners (demo, synthetic test, offline till) in a 1.5px solid box, bold capitals. Wording never changes.
-- Business name 1.6em/800 with wide tracking, "IN-STORE COLLECTION" 0.72em/600 capitals, then address / Tel / Tax ID centred.
-- Solid rule; label/value rows (Receipt in bold, Date with the year, Cashier, WooCommerce order; wholesale adds Sale type and Agreed prices).
+- Business name 1.75em/800 with wide tracking, "IN-STORE COLLECTION" 0.78em/600 capitals, then centred at 0.95em: address lines (`POS_BUSINESS_ADDRESS`, lines split on `|`), "Tax No.: …", every phone (`POS_BUSINESS_PHONE`, split on `/`) on one line joined by " / ", and the email (`POS_BUSINESS_EMAIL`).
+- Solid rule; label/value rows (Receipt in bold, Date with the year, Cashier; "Order No." only when the receipt number does not already carry the Woo order number; wholesale adds Sale type and Agreed prices).
 - Dashed rule; CUSTOMER (BUYER on wholesale) block when entered: name 1.1em/700, phone grouped for reading ("024 123 4567").
-- Dashed rule; "ITEMS · n" label, then each line: name 600 with the line amount right, and option and "qty × unit" under it; dotted rule between lines.
-- Dashed rule; Subtotal (and tax); then TOTAL as the one large figure (1.55em/800) between two solid rules; Payment in bold, then reference, or Cash received and Change (bold).
-- Solid rule; footer text, the payment note, and "Made for your everyday style." in bold.
+- Dashed rule; "ITEMS · n" label, where n counts product lines (as the previous till did), then each line: name 600 across the full width, the option under it, then "qty × unit" left and the line amount bold right; dotted rule between lines.
+- Subtotal and tax only when the sale has tax; then TOTAL as the one large figure (1.6em/800) between two solid rules; Payment in bold, then reference, or Cash received and Change (bold).
+- Solid rule; footer text, the payment note, "Made for your everyday style." in bold; last, a full-width Code 128 barcode of the receipt number (3.6em tall) with the number under it.
 
 ### Dashboard patterns
 

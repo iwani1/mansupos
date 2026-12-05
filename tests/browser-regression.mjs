@@ -242,6 +242,14 @@ await check('Payments (demo)', 'Optional customer: invalid phone blocks with a r
   await page.getByRole('button', { name: 'Complete demo sale' }).click();
   await page.getByRole('heading', { name: 'Demo sale complete' }).waitFor();
   assert((await page.getByRole('dialog').innerText()).includes('024 555 0101'), 'phone missing on receipt');
+  // Receipt layout (owner request, 5 Dec 2026): items count product lines,
+  // no subtotal without tax, a Code 128 barcode of the receipt number.
+  const paper = page.getByRole('dialog').locator('.receipt-paper.rx');
+  const paperText = await paper.innerText();
+  const lineCount = await paper.locator('.rx-item').count();
+  assert(paperText.includes(`ITEMS · ${lineCount}`) || paperText.includes(`Items · ${lineCount}`), 'items count is not the number of lines');
+  assert(!/Subtotal/.test(paperText), 'subtotal shown on an untaxed receipt');
+  assert(await paper.getByRole('img', { name: /^Barcode / }).count() === 1, 'receipt barcode missing');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   const last = ((await sales(page)).sales || [])[0];
   assert(last.buyerName === 'Regression Buyer' && last.buyerPhone === '0245550101', JSON.stringify([last.buyerName, last.buyerPhone]));

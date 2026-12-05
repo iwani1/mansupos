@@ -278,6 +278,7 @@ export function readConfig(env = process.env) {
     maxStaff: tenantId && /^\d{1,4}$/.test(env.POS_MAX_STAFF || '') ? Number(env.POS_MAX_STAFF) : null,
     businessName,
     businessAddress: env.POS_BUSINESS_ADDRESS || '', businessPhone: env.POS_BUSINESS_PHONE || '', businessTaxId: env.POS_BUSINESS_TAX_ID || '',
+    businessEmail: (env.POS_BUSINESS_EMAIL || '').trim(),
     receiptFooter: env.POS_RECEIPT_FOOTER || `Thank you for shopping with ${businessName}.`,
     receiptWidth: ['58', '80', 'a4'].includes(env.POS_RECEIPT_WIDTH) ? env.POS_RECEIPT_WIDTH : '80',
     orderStatus: env.POS_ORDER_STATUS === 'processing' ? 'processing' : 'completed',
@@ -322,5 +323,6 @@ export function publicConfig(config) {
     paymentMethods: config.paymentMethods, requireShift: config.requireShift, version: APP_VERSION,
     businessName: config.businessName, businessAddress: config.businessAddress,
     businessPhone: config.businessPhone, businessTaxId: config.businessTaxId,
+    businessEmail: config.businessEmail,
   };
 }

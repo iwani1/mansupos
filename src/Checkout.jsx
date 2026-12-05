@@ -5,6 +5,7 @@ import { api, money, dateTime, methodLabel } from './api.js';
 import { Modal, Notice, PaymentIcon } from './components.jsx';
 import { formatPhone } from './phone.js';
 import './receipt.css';
+import { Barcode, code128Widths } from './barcode.jsx';
 import { autoPrintReceipt, browserAutoPrintEnabled, hasTillPrinting, printReceipt, setBrowserAutoPrint } from './print-receipt.js';
 
 export function WholesaleQuoteDetails({ sale }) {
@@ -129,7 +130,11 @@ const receiptDate = value => value ? new Intl.DateTimeFormat('en-GB', { day: '2-
 function ReceiptPaper({ sale, config, width }) {
   const wholesale = sale.saleType === 'wholesale';
   const taxed = Number(sale.tax) > 0;
-  const units = sale.items.reduce((sum, item) => sum + item.quantity, 0);
+  // "Items" counts product lines, as the shop's previous till did.
+  const lines = sale.items.length;
+  const address = String(config.businessAddress || '').split(/\s*[|\n]\s*/).filter(Boolean);
+  const phones = String(config.businessPhone || '').split(/\s*[/,;]\s*/).filter(Boolean).map(formatPhone);
+  const orderShown = sale.wooOrderId && !String(sale.number || '').endsWith(`-${sale.wooOrderId}`);
   const banners = [
     config.mode === 'demo' && 'DEMO — NOT A PAYMENT RECEIPT',
     config.onlineBridgeLocalTest && sale.onlineBridge && 'SYNTHETIC LOCAL TEST — NOT A LIVE RECEIPT — NO REAL CASH',
@@ -143,14 +148,19 @@ function ReceiptPaper({ sale, config, width }) {
     <div className="rx-head">
       <div className="receipt-brand rx-brand">{(config.businessName || 'MansutRENDZGH').toUpperCase()}</div>
       <div className="rx-kind">IN-STORE COLLECTION</div>
-      {(config.businessAddress || config.businessPhone || config.businessTaxId) && <div className="receipt-business rx-business">{config.businessAddress && <span>{config.businessAddress}</span>}{config.businessPhone && <span>Tel: {config.businessPhone}</span>}{config.businessTaxId && <span>Tax ID: {config.businessTaxId}</span>}</div>}
+      {(address.length > 0 || config.businessTaxId || phones.length > 0 || config.businessEmail) && <div className="receipt-business rx-business">
+        {address.map(line => <span key={line}>{line}</span>)}
+        {config.businessTaxId && <span>Tax No.: {config.businessTaxId}</span>}
+        {phones.length > 0 && <span className="rx-phones">{phones.join(' / ')}</span>}
+        {config.businessEmail && <span>{config.businessEmail}</span>}
+      </div>}
     </div>
     <div className="rx-rule rx-rule-strong" />
     <dl className="rx-rows">
       <dt>Receipt</dt><dd className="rx-strong">{sale.number}</dd>
       <dt>Date</dt><dd>{receiptDate(sale.paidAt || sale.createdAt)}</dd>
       <dt>Cashier</dt><dd>{sale.cashierName}</dd>
-      {sale.wooOrderId && <><dt>WooCommerce</dt><dd>#{sale.wooOrderId}</dd></>}
+      {orderShown && <><dt>Order No.</dt><dd>{sale.wooOrderId}</dd></>}
       {wholesale && <><dt>Sale type</dt><dd>Wholesale</dd><dt>Agreed prices</dt><dd>{taxed ? 'Tax included' : 'Final price'} · approved by {sale.wholesaleApprovedByName}</dd></>}
     </dl>
     {(sale.buyerName || sale.buyerPhone) && <><div className="rx-rule" /><div className="rx-customer">
@@ -159,20 +169,21 @@ function ReceiptPaper({ sale, config, width }) {
       {sale.buyerPhone && <div className="rx-customer-phone">{formatPhone(sale.buyerPhone)}</div>}
     </div></>}
     <div className="rx-rule" />
-    <div className="rx-label rx-items-head">Items · {units}</div>
+    <div className="rx-label rx-items-head">Items · {lines}</div>
     <ul className="rx-items">{sale.items.map((item, i) => {
       const unit = wholesale ? item.agreedUnitPrice : item.price;
       const line = wholesale ? item.agreedLineTotal : (item.total ?? item.price * item.quantity);
       return <li className="receipt-item rx-item" key={i}>
-        <div className="rx-item-main"><strong>{item.name}</strong><span className="rx-amount">{money(line)}</span></div>
-        <div className="rx-item-sub">{item.label && <span>Option: {item.label}</span>}<span>{item.quantity} × {money(unit)}{wholesale && taxed ? ' · tax included' : ''}</span></div>
+        <strong className="rx-item-name">{item.name}</strong>
+        {item.label && <div className="rx-item-option">{item.label}</div>}
+        <div className="rx-item-line"><span>{item.quantity} × {money(unit)}{wholesale && taxed ? ' · tax incl.' : ''}</span><span className="rx-amount">{money(line)}</span></div>
       </li>;
     })}</ul>
-    <div className="rx-rule" />
-    <dl className="rx-rows rx-sums">
-      <dt>{wholesale && taxed ? 'Net before tax' : 'Subtotal'}</dt><dd>{money(sale.subtotal)}</dd>
-      {taxed && <><dt>{wholesale ? 'Included tax' : 'Tax'}</dt><dd>{money(sale.tax)}</dd></>}
-    </dl>
+    {taxed && <div className="rx-rule" />}
+    {taxed && <dl className="rx-rows rx-sums">
+      <dt>{wholesale ? 'Net before tax' : 'Subtotal'}</dt><dd>{money(sale.subtotal)}</dd>
+      <dt>{wholesale ? 'Included tax' : 'Tax'}</dt><dd>{money(sale.tax)}</dd>
+    </dl>}
     <div className="rx-total"><span>Total</span><strong>{money(sale.total)}</strong></div>
     <dl className="rx-rows rx-pay">
       <dt>Payment</dt><dd className="rx-strong">{methodLabel[sale.paymentMethod] || 'Unpaid'}</dd>
@@ -185,5 +196,6 @@ function ReceiptPaper({ sale, config, width }) {
       {paymentNote && <p className="receipt-payment-note rx-note">{paymentNote}</p>}
       <p className="receipt-thanks rx-thanks">Made for your everyday style.</p>
     </div>
+    {code128Widths(sale.number) && <div className="rx-barcode"><Barcode value={sale.number} className="rx-bars" /><div className="rx-barcode-text">{sale.number}</div></div>}
   </div>;
 }
