@@ -19,7 +19,6 @@ html body .receipt-paper.rx .rx-alert { margin: 0 0 1.2em; padding: .55em .6em; 
 /* Header */
 html body .receipt-paper.rx .rx-head { text-align: center; }
 html body .receipt-paper.rx .rx-brand { font: 800 1.75em/1.1 var(--font-sans); letter-spacing: .06em; text-align: center; overflow-wrap: anywhere; }
-html body .receipt-paper.rx .rx-kind { margin-top: .4em; font: 600 .78em/1.2 var(--font-sans); letter-spacing: .2em; }
 html body .receipt-paper.rx .rx-business { display: grid; gap: .1em; margin-top: .6em; font-size: .95em; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
 html body .receipt-paper.rx .rx-business span { display: block; margin: 0; font-size: inherit; }
 
@@ -62,7 +61,6 @@ html body .receipt-paper.rx .rx-total strong { font: 800 1.6em/1.1 var(--font-sa
 html body .receipt-paper.rx .rx-foot { display: grid; gap: .5em; text-align: center; }
 html body .receipt-paper.rx .rx-foot p { margin: 0; text-align: center; font-size: .95em; }
 html body .receipt-paper.rx .rx-note { font-size: .85em !important; }
-html body .receipt-paper.rx .rx-thanks { margin-top: .2em; font: 700 1em/1.3 var(--font-sans) !important; font-style: normal; }
 
 /* Barcode of the receipt number (Code 128), full width, number below. */
 html body .receipt-paper.rx .rx-barcode { margin-top: 1em; text-align: center; }

@@ -132,6 +132,9 @@ function ReceiptPaper({ sale, config, width }) {
   const taxed = Number(sale.tax) > 0;
   // "Items" counts product lines, as the shop's previous till did.
   const lines = sale.items.length;
+  // MansuTrendz's own till prints no thank-you line (owner, 5 Dec 2026);
+  // shops on the platform keep the footer they set up.
+  const footer = config.platformShop ? config.receiptFooter : '';
   const address = String(config.businessAddress || '').split(/\s*[|\n]\s*/).filter(Boolean);
   const phones = String(config.businessPhone || '').split(/\s*[/,;]\s*/).filter(Boolean).map(formatPhone);
   const orderShown = sale.wooOrderId && !String(sale.number || '').endsWith(`-${sale.wooOrderId}`);
@@ -147,7 +150,6 @@ function ReceiptPaper({ sale, config, width }) {
     {banners.map(text => <div className="receipt-demo rx-alert" key={text}>{text}</div>)}
     <div className="rx-head">
       <div className="receipt-brand rx-brand">{(config.businessName || 'MansutRENDZGH').toUpperCase()}</div>
-      <div className="rx-kind">IN-STORE COLLECTION</div>
       {(address.length > 0 || config.businessTaxId || phones.length > 0 || config.businessEmail) && <div className="receipt-business rx-business">
         {address.map(line => <span key={line}>{line}</span>)}
         {config.businessTaxId && <span>Tax No.: {config.businessTaxId}</span>}
@@ -190,12 +192,11 @@ function ReceiptPaper({ sale, config, width }) {
       {sale.paymentMethod === 'cash' ? <><dt>Cash received</dt><dd>{money(sale.tendered)}</dd><dt className="rx-strong">Change</dt><dd className="rx-strong">{money(sale.changeDue)}</dd></>
         : sale.paymentReference ? <><dt>External ref.</dt><dd className="rx-reference">{sale.paymentReference}</dd></> : null}
     </dl>
-    <div className="rx-rule rx-rule-strong" />
+    {(footer || paymentNote) && <><div className="rx-rule rx-rule-strong" />
     <div className="rx-foot">
-      {config.receiptFooter && <p className="receipt-footer">{config.receiptFooter}</p>}
+      {footer && <p className="receipt-footer">{footer}</p>}
       {paymentNote && <p className="receipt-payment-note rx-note">{paymentNote}</p>}
-      <p className="receipt-thanks rx-thanks">Made for your everyday style.</p>
-    </div>
+    </div></>}
     {code128Widths(sale.number) && <div className="rx-barcode"><Barcode value={sale.number} className="rx-bars" /><div className="rx-barcode-text">{sale.number}</div></div>}
   </div>;
 }
