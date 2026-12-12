@@ -8,7 +8,6 @@ import { WorkspaceSidebar, WorkspaceHeader } from './WorkspaceChrome.jsx';
 import WorkspaceCommandMenu from './WorkspaceCommandMenu.jsx';
 import { Sales, Inventory, Reports, Staff, Connection, Help, Shifts, Audit } from './Pages.jsx';
 import { Checkout, Receipt } from './Checkout.jsx';
-import IndependentReviewerPortal from './IndependentReviewerPortal.jsx';
 import { Spinner, Toast, Notice, Modal } from './components.jsx';
 import { BootScreen, SignInScreen, SetPasswordScreen } from './AuthScreens.jsx';
 import './setup.css';
@@ -28,17 +27,6 @@ const Billing = lazy(() => import('./Billing.jsx'));
 const Feedback = lazy(() => import('./Feedback.jsx'));
 const DailyOperations = lazy(() => import('./DailyOperations.jsx'));
 const WeeklyScorecard = lazy(() => import('./WeeklyScorecard.jsx'));
-const PhysicalCountWorkspace = lazy(() => import('./PhysicalCountWorkspace.jsx'));
-const CountSupervisionEvidence = lazy(() => import('./CountSupervisionEvidence.jsx'));
-const PrivateCountFileRegister = lazy(() => import('./PrivateCountFileRegister.jsx'));
-const CustodyReview = lazy(() => import('./CustodyReview.jsx'));
-const ReviewerResponseIntake = lazy(() => import('./ReviewerResponseIntake.jsx'));
-const ReviewerAccessPanel = lazy(() => import('./ReviewerAccessPanel.jsx'));
-const InventoryEvidenceExceptions = lazy(() => import('./InventoryEvidenceExceptions.jsx'));
-const InventoryVerificationReadiness = lazy(() => import('./InventoryVerificationReadiness.jsx'));
-const ProvisionalReconciliationPanel = lazy(() => import('./ProvisionalReconciliationPanel.jsx'));
-const InventoryAuditHandoff = lazy(() => import('./InventoryAuditHandoff.jsx'));
-const FullLaunchReadinessPanel = lazy(() => import('./FullLaunchReadinessPanel.jsx'));
 
 const navigation = [
   { id:'overview', label:'Overview', short:'Home', icon:LayoutDashboard, group:'Workspace', roles:['owner','manager'] },
@@ -58,7 +46,6 @@ const navigation = [
   { id:'customers', label:'Customers', short:'Buyers', icon:Users, group:'Operations', roles:['owner','manager'] },
   { id:'shifts', label:'Shifts & drawer', short:'Drawer', icon:Banknote, group:'Operations' },
   { id:'operations', label:'Daily staff operations', short:'Daily duties', icon:ShieldCheck, group:'Operations' },
-  { id:'physicalCounts', label:'Physical stock counts', short:'Recount', icon:ClipboardCheck, group:'Operations', liveOnly:true, merchantOnly:true, pilotOnly:true },
   { id:'weeklyScorecard', label:'Weekly staff scorecard', short:'Team score', icon:Users, group:'Operations', roles:['owner','manager'] },
   { id:'reports', label:'Reports & analytics', short:'Reports', icon:ChartNoAxesCombined, group:'Operations', roles:['owner','manager'] },
   { id:'instore', label:'Physical source review', short:'Source', icon:Package, group:'Operations', liveOnly:true, merchantOnly:true },
@@ -205,9 +192,11 @@ export default function App() {
   if(!session)return <BootScreen error={catalogError}/>;
   if(!user)return <SignInScreen config={config} login={login} setLogin={setLogin} busy={loginBusy} error={loginError} onSubmit={signIn} onDemo={openDemo} installPrompt={installPrompt} installed={installed} onInstall={installApp}/>;
   // MansutRENDZGH's own audit/evidence screens are not part of the platform product.
-  const allowed=navigation.filter(n=>(!n.merchantOnly||!config.platformShop)&&(!n.platformOnly||config.platformShop)&&(!n.liveOnly||config.mode==='live')&&(!n.hideReadOnly||!config.liveReadOnly)&&(!n.pilotOnly||config.liveReadOnly)&&(!n.roles||n.roles.includes(user.role)));
+  const allowed=navigation.filter(n=>(!n.merchantOnly||!config.platformShop)&&(!n.platformOnly||config.platformShop)&&(!n.liveOnly||config.mode==='live')&&(!n.hideReadOnly||!config.liveReadOnly)&&(!n.roles||n.roles.includes(user.role)));
   if(user.mustChangePassword)return <SetPasswordScreen config={config} form={passwordForm} setForm={setPasswordForm} busy={passwordBusy} onSignOut={logout} onSubmit={async e=>{e.preventDefault();setPasswordBusy(true);try{const result=await api('/auth/password',{method:'POST',body:passwordForm});setSession(s=>({...s,user:result.user}));setPasswordForm({currentPassword:'',newPassword:''});notify('Password updated. You can now use the POS.');}catch(err){notify(err.message,'error');}finally{setPasswordBusy(false);}}}><Toast toast={toast} onClose={closeToast}/></SetPasswordScreen>;
-  if(user.role==='reviewer')return <IndependentReviewerPortal user={user} logout={logout}/>;
+  // External reviewer access belonged to the retired physical-count pilot.
+  // The server still refuses a reviewer account everything else.
+  if(user.role==='reviewer')return <main className="sales-page" style={{maxWidth:940,margin:'30px auto',padding:'24px'}}><Notice tone="warning">Reviewer access has ended. This account no longer has anything to review here; ask the shop owner if you need records.</Notice><button type="button" className="button secondary" onClick={logout}>Sign out</button></main>;
   const currentNav=navigation.find(n=>n.id===page);
   const catalogueIncomplete=!isDemo&&catalog?.complete===false;
   // A large store can take a while to reload after a quiet spell. While the
@@ -247,20 +236,9 @@ export default function App() {
         {page==='billing'&&config.platformShop&&user.role==='owner'&&<Billing notify={notify}/>}
         {page==='feedback'&&config.platformShop&&<Feedback notify={notify}/>}
         {page==='operations'&&<DailyOperations user={user}/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&<PhysicalCountWorkspace user={user}/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<CountSupervisionEvidence/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<PrivateCountFileRegister/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<CustodyReview/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<ReviewerResponseIntake/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<ReviewerAccessPanel/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<InventoryEvidenceExceptions/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<InventoryVerificationReadiness/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<ProvisionalReconciliationPanel/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<InventoryAuditHandoff/>}
-        {page==='physicalCounts'&&config.mode==='live'&&config.liveReadOnly&&user.role==='owner'&&<FullLaunchReadinessPanel/>}
         {page==='weeklyScorecard'&&user.role!=='cashier'&&<WeeklyScorecard user={user}/>}
         {page==='instore'&&config.mode==='live'&&<InStore config={config} user={user} shift={shift} onOpenShift={()=>navigate('shifts')} notify={notify}/>}
-        {page!=='physicalCounts'&&page!=='instore'&&page!=='operations'&&page!=='weeklyScorecard'&&page!=='setup'&&page!=='billing'&&(!catalog&&!catalogError?<Spinner label="Loading your catalogue…"/>:<>
+        {page!=='instore'&&page!=='operations'&&page!=='weeklyScorecard'&&page!=='setup'&&page!=='billing'&&(!catalog&&!catalogError?<Spinner label="Loading your catalogue…"/>:<>
           {page==='overview'&&user.role!=='cashier'&&<Overview catalog={catalog} config={config} sales={sales} salesHasMore={salesHasMore} refresh={refresh} refreshKey={refreshKey} onNavigate={navigate}/>}
           <div style={{display:page==='register'?'block':'none'}}><Register key={`${config.mode}-${user.id}`} active={page==='register'} catalog={catalog} catalogLoading={refreshing} catalogError={catalogError} config={config} checkoutScope={`${config.mode}-${user.id}`} refresh={refresh} notify={notify} onPrepared={setPending} onOpenSales={()=>navigate('sales')} onOpenWholesale={()=>navigate('wholesale')} canWholesale={user.role!=='cashier'} searchSignal={searchSignal} savedCarts={savedCarts} setSavedCarts={setSavedCarts} setHelp={()=>setHelp(true)} shift={shift} onOpenShift={()=>navigate('shifts')}/></div>
           {user.role!=='cashier'&&<div style={{display:page==='wholesale'?'block':'none'}}><Wholesale key={`${config.mode}-${user.id}`} catalog={catalog} config={config} user={user} active={page==='wholesale'} checkoutScope={`${config.mode}-${user.id}`} refresh={refresh} notify={notify} onPrepared={setPending} onOpenSales={()=>navigate('sales')} onOpenRetail={()=>navigate('register')} shift={shift} onOpenShift={()=>navigate('shifts')}/></div>}
@@ -271,7 +249,7 @@ export default function App() {
           {page==='returns'&&user.role!=='cashier'&&!config.liveReadOnly&&<Returns notify={notify} refreshCatalog={refresh}/>}
           {page==='purchasing'&&user.role!=='cashier'&&!config.liveReadOnly&&<Purchasing user={user} notify={notify} refreshCatalog={refresh}/>}
           {page==='stockControl'&&user.role!=='cashier'&&<StockControl user={user} notify={notify} refreshCatalog={refresh} config={config}/>}
-          {page==='stockSafety'&&config.mode==='live'&&user.role!=='cashier'&&<StockSafety active={page==='stockSafety'} user={user} config={config}/>}
+          {page==='stockSafety'&&config.mode==='live'&&user.role!=='cashier'&&<StockSafety active={page==='stockSafety'} config={config}/>}
           {page==='customers'&&user.role!=='cashier'&&<Customers refreshKey={refreshKey}/>}
           {page==='recovery'&&user.role!=='cashier'&&<RecoveryQueue/>}
           {page==='paymentReconciliation'&&user.role!=='cashier'&&<PaymentReconciliation user={user}/>}
