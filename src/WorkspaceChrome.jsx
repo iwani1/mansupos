@@ -77,7 +77,7 @@ export function WorkspaceSidebar({ allowed, page, navigate, open, onClose, drawe
   </aside>;
 }
 
-export function WorkspaceHeader({ currentNav, onOpenMenu, open, onSearch, onCommand, badgeTone, badgeLabel, isDemo, config, user, sales, catalog, installPrompt, installed, installApp, onHelp, alertsOpen, setAlertsOpen, accountMenu, setAccountMenu, onNavigate, onPassword, logout }) {
+export function WorkspaceHeader({ currentNav, onOpenMenu, open, onSearch, onCommand, badgeTone, badgeLabel, badgeReason, onBadgeClick, isDemo, config, user, sales, catalog, installPrompt, installed, installApp, onHelp, alertsOpen, setAlertsOpen, accountMenu, setAccountMenu, onNavigate, onPassword, logout }) {
   const review = sales.filter(sale => ['needs_reconciliation', 'creating'].includes(sale.status)).length;
   const catalogueIssue = Boolean(catalog?.stale || catalog?.error || (config.mode !== 'demo' && catalog?.complete === false));
   const alertCount = review + Number(catalogueIssue);
@@ -98,7 +98,7 @@ export function WorkspaceHeader({ currentNav, onOpenMenu, open, onSearch, onComm
       {/* The register has its own product search; a second one in the bar only competes with it. */}
       {!onRegister && <button type="button" className="topbar-search" onClick={onSearch} title="Search the product catalogue"><Search size={16} aria-hidden="true" /><span>Search products</span><kbd aria-hidden="true">/</kbd></button>}
       <span className="topbar-date"><time dateTime={new Date().toISOString()}>{new Intl.DateTimeFormat('en-GB', { day:'numeric', month:'short', year:'numeric', timeZone:'Africa/Accra' }).format(new Date())}</time></span>
-      <Badge tone={badgeTone} dot>{badgeLabel}</Badge>
+      {onBadgeClick ? <button type="button" className="topbar-status" onClick={onBadgeClick} title={badgeReason} aria-label={`${badgeLabel}. ${badgeReason} Select to check again.`}><Badge tone={badgeTone} dot>{badgeLabel}</Badge></button> : <Badge tone={badgeTone} dot>{badgeLabel}</Badge>}
       <div className="topbar-popover-area">
         <IconButton icon={Bell} label={alertCount ? `View operational alerts (${alertCount})` : 'View operational alerts'} className="topbar-alerts" aria-expanded={alertsOpen} onClick={() => { setAlertsOpen(!alertsOpen); setAccountMenu(false); }} />
         <span className={`notification-count ${alertCount ? 'has-alerts' : ''}`} aria-hidden="true">{alertCount || ''}</span>

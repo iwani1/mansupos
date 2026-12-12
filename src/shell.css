@@ -400,3 +400,7 @@ html main .page-heading.ds .heading-actions { display: flex; flex-wrap: wrap; al
 @media (prefers-reduced-motion: reduce) {
   html .app-shell .ds, html .app-shell .ds * { transition: none; }
 }
+
+/* The header status badge is a button when there is something to explain. */
+html .app-shell .topbar-status { display: inline-flex; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--radius-full, 999px); }
+html .app-shell .topbar-status:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

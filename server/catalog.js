@@ -6,11 +6,12 @@ import { AppError, RemoteError } from './errors.js';
 // older copy must be shown as "not current" (which blocks checkout in the UI).
 const FRESH_MS = 30000;
 const STALE_MS = 15 * 60000;
+export const WARM_MS = 5 * 60000;
 const age = cache => { const t = new Date(cache?.fetchedAt).getTime(); return Number.isFinite(t) ? Date.now() - t : Infinity; };
 
 export class Catalog {
-  constructor(db, api, config) {
-    this.db = db; this.api = api; this.config = config; this.cache = null; this.refreshing = null;
+  constructor(db, api, config, logger = null) {
+    this.db = db; this.api = api; this.config = config; this.logger = logger; this.cache = null; this.refreshing = null;
     // Start from the last saved catalogue after a restart instead of making
     // the first visitor wait for a full reload of a large store.
     if (config.mode !== 'demo' && config.configured) {
@@ -42,8 +43,10 @@ export class Catalog {
         return this.cache;
       } catch (error) {
         this.lastError = error;
+        this.logger?.warn?.({ msg: 'catalog.refresh_failed', status: error.status || null, reason: String(error.message || error).slice(0, 200) });
         const cached = this.cache || (() => { const row = this.db.prepare('SELECT payload FROM catalog_cache WHERE id=1').get(); return row ? JSON.parse(row.payload) : null; })();
-        if (cached) return { ...cached, stale: true, error: 'Refresh failed. Showing cached stock; checkout uses fresh WooCommerce availability.' };
+        if (cached) return { ...cached, stale: true, refreshFailed: true, failureReason: String(error.message || '').slice(0, 200),
+          error: 'Refresh failed. Showing cached stock; checkout uses fresh WooCommerce availability.' };
         throw error;
       } finally { this.refreshing = null; }
     })();
@@ -96,6 +99,14 @@ export class Catalog {
     const lines = [];
     for (const item of items) lines.push({ ...await freshLine(this.api, item.productId, item.variationId), quantity: item.quantity });
     return lines;
+  }
+  // Background refresh so the saved copy never goes past STALE_MS while the
+  // till sits idle (overnight, quiet hours). Without it, the first screen
+  // after a quiet spell shows "Connection review" while a large store reloads.
+  warm() {
+    if (this.config.mode === 'demo' || !this.config.configured || this.refreshing) return null;
+    if (this.cache && !this.cache.expired && age(this.cache) < WARM_MS) return null;
+    return this.refresh().catch(() => null);
   }
   // Mark the saved copy as out of date (after a sale or stock change) without
   // discarding it, so a large catalogue is not reloaded from scratch.

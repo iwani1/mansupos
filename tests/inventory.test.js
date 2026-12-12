@@ -263,3 +263,32 @@ test('a slow WooCommerce catalogue never holds a screen request past the proxy t
   restarted.patchLine(1, 0, { stock: 7 });
   assert.equal(restarted.cache.products[0].stock, 7, 'a confirmed stock-control write shows at once');
 });
+
+test('an idle till keeps its catalogue warm, and a failed refresh reports its reason', async t => {
+  const { Catalog } = await import('../server/catalog.js');
+  const { openDatabase } = await import('../server/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mansu-warm-catalog-'));
+  const config = readConfig({ ...tradingEnv, NODE_ENV: 'test', POS_PUBLIC_ORIGIN: '', POS_DATA_DIR: dir });
+  const db = openDatabase(config);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let calls = 0;
+  let fail = false;
+  const api = {
+    async products() { calls++; if (fail) throw new RemoteError('The store could not be reached.', 502); return { data: [{ id: 1, name: 'Tee', type: 'simple', sku: 'T', price: '10.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }], pages: 1, total: 1 }; },
+    async variations() { return { data: [], pages: 1 }; },
+  };
+  const warnings = [];
+  const catalog = new Catalog(db, api, config, { warn: entry => warnings.push(entry) });
+  await catalog.warm();
+  assert.equal(calls, 1, 'no saved copy: warm loads it');
+  assert.equal(catalog.warm(), null, 'a fresh copy is not reloaded');
+  catalog.cache = { ...catalog.cache, fetchedAt: new Date(Date.now() - 6 * 60000).toISOString() };
+  await catalog.warm();
+  assert.equal(calls, 2, 'a copy older than five minutes is refreshed before it can go stale');
+  fail = true;
+  const shown = await catalog.get(true);
+  assert.equal(shown.stale, true);
+  assert.equal(shown.refreshFailed, true);
+  assert.match(shown.failureReason, /could not be reached/);
+  assert.equal(warnings.at(-1).msg, 'catalog.refresh_failed');
+});

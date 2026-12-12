@@ -116,7 +116,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   // connection is checked against private/internal networks (net-guard.js).
   const outboundFetch = injectedFetch || (config.tenantId ? createGuardedFetch() : fetch);
   const api = injectedApi || new WooCommerce(config, outboundFetch, logger);
-  const catalog = new Catalog(db, api, config);
+  const catalog = new Catalog(db, api, config, logger);
   const wholesalePrices = new WholesalePrices(db, catalog, api, config);
   const desktop = new DesktopSyncService(db, config, catalog, api,
     injectedReservations || new OfflineReservations(config), wholesalePrices);

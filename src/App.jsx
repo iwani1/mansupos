@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { ClipboardCheck, ShoppingBag, ReceiptText, Package, ChartNoAxesCombined, Users, ArrowRight, Store, ShieldCheck, LockKeyhole, Banknote, ScrollText, WifiOff, LayoutDashboard, Tags, Boxes, Settings2, Truck, Undo2, Menu, MessageSquareText } from 'lucide-react';
-import { api, setSessionToken } from './api.js';
+import { api, setSessionToken, dateTime } from './api.js';
 import Register from './Register.jsx';
 import Overview from './Overview.jsx';
 import { ProductsPage, CategoriesPage } from './Catalogue.jsx';
@@ -159,6 +159,9 @@ export default function App() {
   useEffect(()=>{if(userId&&!mustChangePassword&&!isReviewer){refresh();const key=`mansu-held-${mode}-${userId}`;heldKey.current=key;try{setSavedCarts(JSON.parse(localStorage.getItem(key)||'[]'));}catch{setSavedCarts([]);}}},[userId,mode,mustChangePassword,isReviewer,refresh]);
   useEffect(()=>{const expired=()=>{setSessionToken('');setSession(s=>s?{...s,user:null}:s);setCatalog(null);setSales([]);setSalesCursor('');setSalesHasMore(false);setSavedCarts([]);setShift(null);heldKey.current='';};window.addEventListener('mansu:session-expired',expired);return()=>window.removeEventListener('mansu:session-expired',expired);},[]);
   useEffect(()=>{if(heldKey.current){try{localStorage.setItem(heldKey.current,JSON.stringify(savedCarts));}catch{/* Storage full or blocked: held carts stay in memory for this session. */}}},[savedCarts]);
+  // While the server is still reloading the catalogue, check back soon instead of in a minute.
+  const catalogReloading=Boolean(catalog?.refreshing);
+  useEffect(()=>{if(!catalogReloading||mode==='demo'||!userId||isReviewer)return;const timer=setTimeout(()=>{if(document.visibilityState==='visible')refresh();},5000);return()=>clearTimeout(timer);},[catalogReloading,refreshKey,mode,userId,isReviewer,refresh]);
   useEffect(()=>{if(mode==='demo'||!userId||isReviewer)return;const timer=setInterval(()=>{if(document.visibilityState==='visible'&&!pending&&!receipt)refresh();},60000);return()=>clearInterval(timer);},[mode,userId,isReviewer,refresh,pending,receipt]);
   // A resizable installed window can cross the drawer breakpoint while the
   // menu is open. Release the focus trap and restore the main workspace.
@@ -207,17 +210,26 @@ export default function App() {
   if(user.role==='reviewer')return <IndependentReviewerPortal user={user} logout={logout}/>;
   const currentNav=navigation.find(n=>n.id===page);
   const catalogueIncomplete=!isDemo&&catalog?.complete===false;
-  const badgeTone=page==='instore'?'amber':isDemo?'amber':catalogError||catalog?.stale||catalog?.error||catalogueIncomplete?'red':!catalog||!config.configured||!config.writesEnabled?'amber':'green';
+  // A large store can take a while to reload after a quiet spell. While the
+  // server says that reload is still running and nothing has failed, show it
+  // as "Updating", not as a connection problem.
+  const catalogUpdating=!isDemo&&!catalogError&&Boolean(catalog?.stale&&catalog?.refreshing)&&!catalog?.refreshFailed;
+  const badgeTone=page==='instore'?'amber':isDemo?'amber':catalogUpdating?'amber':catalogError||catalog?.stale||catalog?.error||catalogueIncomplete?'red':!catalog||!config.configured||!config.writesEnabled?'amber':'green';
   const badgeLabel=page==='instore'?config.inStoreCashEnabled?'In-store cash only':'In-store locked'
     :isDemo?'Demo mode':config.liveReadOnly?'No checkout':catalogError?'Connection review':!catalog?'Loading catalogue'
-    :!config.configured?'Setup required':catalog.stale||catalog.error?'Connection review':catalogueIncomplete?'Incomplete catalogue'
+    :!config.configured?'Setup required':catalogUpdating?'Updating catalogue':catalog.stale||catalog.error?'Connection review':catalogueIncomplete?'Incomplete catalogue'
     :!config.writesEnabled?config.inStoreCashEnabled?'In-store cash only':'Checkout locked':refreshing?'Syncing':'Catalogue synced';
+  const badgeReason=page==='instore'||isDemo?'':catalogError?`Could not load POS data: ${catalogError}`
+    :catalogUpdating?'WooCommerce stock is reloading after a quiet spell. Checkout still re-checks each item with WooCommerce.'
+    :catalog?.refreshFailed?`WooCommerce catalogue refresh failed${catalog.failureReason?`: ${catalog.failureReason}`:''}. Showing stock saved ${catalog.fetchedAt?dateTime(catalog.fetchedAt):'earlier'}.`
+    :catalog?.stale||catalog?.error?(catalog.error||'The saved catalogue is out of date.'):catalogueIncomplete?'WooCommerce returned only part of the catalogue.':'';
+  const onBadgeClick=badgeReason?()=>{notify(`${badgeReason} Checking again…`,badgeTone==='red'?'error':'success');refresh(true);}:null;
   return <div className={`app-shell ${collapsed ? 'is-collapsed' : ''}`}>
     <a className="skip-link" href="#main-content" inert={sidebar}>Skip to content</a>
     {sidebar&&<div className="sidebar-scrim" aria-hidden="true" onClick={()=>setSidebar(false)}/>}
     <WorkspaceSidebar allowed={allowed} page={page} navigate={navigate} open={sidebar} onClose={()=>setSidebar(false)} drawerRef={drawerRef} collapsed={collapsed} onToggleCollapsed={()=>setCollapsed(value=>!value)} config={config} user={user} sales={sales} isDemo={isDemo} installPrompt={installPrompt} installed={installed} installApp={()=>{setSidebar(false);installApp();}} setHelp={()=>{setSidebar(false);setProfile(false);setHelp(true);}} profile={profile} setProfile={setProfile} setPasswordOpen={setPasswordOpen} logout={logout} />
     <div className="main-shell" inert={sidebar}>
-      <WorkspaceHeader currentNav={currentNav} onOpenMenu={()=>setSidebar(true)} open={sidebar} onSearch={openProductSearch} onCommand={()=>setCommandOpen(true)} badgeTone={badgeTone} badgeLabel={badgeLabel} isDemo={isDemo} config={config} user={user} sales={sales} catalog={catalog} installPrompt={installPrompt} installed={installed} installApp={installApp} onHelp={()=>setHelp(true)} alertsOpen={alertsOpen} setAlertsOpen={setAlertsOpen} accountMenu={accountMenu} setAccountMenu={setAccountMenu} onNavigate={navigate} onPassword={()=>{setPasswordOpen(true);setAccountMenu(false);}} logout={logout} />
+      <WorkspaceHeader currentNav={currentNav} onOpenMenu={()=>setSidebar(true)} open={sidebar} onSearch={openProductSearch} onCommand={()=>setCommandOpen(true)} badgeTone={badgeTone} badgeLabel={badgeLabel} badgeReason={badgeReason} onBadgeClick={onBadgeClick} isDemo={isDemo} config={config} user={user} sales={sales} catalog={catalog} installPrompt={installPrompt} installed={installed} installApp={installApp} onHelp={()=>setHelp(true)} alertsOpen={alertsOpen} setAlertsOpen={setAlertsOpen} accountMenu={accountMenu} setAccountMenu={setAccountMenu} onNavigate={navigate} onPassword={()=>{setPasswordOpen(true);setAccountMenu(false);}} logout={logout} />
       {isDemo&&<div className="demo-banner ds" role="region" aria-label="Demo environment notice"><span><span className="demo-banner-icon"><ShieldCheck size={14}/></span><strong>Demo mode</strong><span>No live orders or payments are created.</span></span><button onClick={()=>navigate('connection')}>Connect your store<ArrowRight size={14}/></button></div>}
       {config.liveReadOnly&&<div className="demo-banner ds" role="region" aria-label="Live catalogue read-only notice"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Live catalogue · no checkout</strong><span>No orders or payments can be recorded. Do not release goods using this POS.</span></span></div>}
       {config.onlineBridgeQuarantined&&<div className="demo-banner ds" role="alert"><span><span className="demo-banner-icon"><LockKeyhole size={14}/></span><strong>Original online attempt requires review</strong><span>The reservation bridge is disabled and all checkout writes are locked on this ledger. Do not use legacy order creation or collect cash.</span></span></div>}
