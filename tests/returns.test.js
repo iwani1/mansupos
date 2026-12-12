@@ -196,8 +196,11 @@ test('a POS return with its cash out recorded is not flagged as an unproven cash
   const recon = (await h.request('/payments/reconciliation', { token: h.token })).data;
   const flagged = (recon.cases || recon.items || []).filter(c => c.saleId === h.saleId || c.id === h.saleId);
   assert.ok(flagged.every(c => !(c.issueCodes || []).includes('cash_refund_payout_unverified')), JSON.stringify(flagged));
+  const shiftOf = () => h.request('/shifts/current', { token: h.token }).then(r => r.data.shift.summary.observedCashRefunds);
+  assert.equal(await shiftOf(), 0, 'the shift screen does not warn about a payout the POS recorded');
   // A refund made only in WooCommerce (no POS cash out) is still flagged.
   h.db.prepare('UPDATE sales SET refunded=refunded+5000 WHERE id=?').run(h.saleId);
   const after = (await h.request('/payments/reconciliation', { token: h.token })).data;
   assert.ok((after.cases || after.items || []).some(c => (c.saleId === h.saleId || c.id === h.saleId) && c.issueCodes.includes('cash_refund_payout_unverified')));
+  assert.equal(await shiftOf(), 5000, 'a WooCommerce-only refund is still flagged on the shift');
 });

@@ -79,7 +79,10 @@ export function WorkspaceSidebar({ allowed, page, navigate, open, onClose, drawe
 
 export function WorkspaceHeader({ currentNav, onOpenMenu, open, onSearch, onCommand, badgeTone, badgeLabel, badgeReason, onBadgeClick, isDemo, config, user, sales, catalog, installPrompt, installed, installApp, onHelp, alertsOpen, setAlertsOpen, accountMenu, setAccountMenu, onNavigate, onPassword, logout }) {
   const review = sales.filter(sale => ['needs_reconciliation', 'creating'].includes(sale.status)).length;
-  const catalogueIssue = Boolean(catalog?.stale || catalog?.error || (config.mode !== 'demo' && catalog?.complete === false));
+  // Same rule as the header badge: a reload still running after a quiet spell
+  // is not a problem, so it is not an alert either.
+  const catalogueUpdating = Boolean(catalog?.stale && catalog?.refreshing && !catalog?.refreshFailed);
+  const catalogueIssue = !catalogueUpdating && Boolean(catalog?.stale || catalog?.error || (config.mode !== 'demo' && catalog?.complete === false));
   const alertCount = review + Number(catalogueIssue);
   const initials = initialsOf(user.name);
   const onRegister = !currentNav || currentNav.id === 'register';

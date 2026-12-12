@@ -70,11 +70,16 @@ export class ShiftService {
       WHERE shift_id=? AND payment_method='cash' AND paid_at IS NULL
       AND EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.cash_accepted')`).get(shiftId);
     const inStore = this.db.prepare('SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS cash FROM instore_sales WHERE shift_id=?').get(shiftId);
+    // A POS return that recorded its cash-out on a shift IS evidence of the
+    // payout, so only refunds made elsewhere (in WooCommerce) stay unproven.
+    const hasReturns = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_returns'").get();
+    const posCashRefunds = hasReturns ? this.db.prepare(`SELECT COALESCE(SUM(r.refund_total),0) AS total FROM customer_returns r
+      JOIN sales s ON s.id=r.sale_id WHERE s.shift_id=? AND s.payment_method='cash' AND r.cash_recorded=1`).get(shiftId).total : 0;
     return { orders: online.orders + inStore.orders, net: online.net + inStore.cash,
       cash: online.cash + custody.cash + inStore.cash, pendingCash: custody.cash, pendingCashOrders: custody.orders,
       pendingCashIntentOrders: this.unresolvedCashIntentCount(shiftId),
       reviewRequiredOrders: online.reviewRequiredOrders,
-      observedCashRefunds: online.observedCashRefunds,
+      observedCashRefunds: Math.max(0, online.observedCashRefunds - posCashRefunds),
       momo: online.momo, bank: online.bank, card: online.card,
       inStoreOrders: inStore.orders, inStoreCash: inStore.cash };
   }

@@ -253,8 +253,10 @@ export class SalesService {
     this.locks.add(key);
     try { return await fn(); } finally { this.locks.delete(key); }
   }
-  markReconcileAttempt(id) {
-    this.db.prepare('UPDATE sales SET last_reconciled_at=?, reconcile_attempts=COALESCE(reconcile_attempts,0)+1 WHERE id=?').run(now(), id);
+  // reconcile_attempts counts consecutive failed checks, so the background
+  // timer can back off a sale that keeps failing (see reconcilePending).
+  markReconcileAttempt(id, ok = false) {
+    this.db.prepare(`UPDATE sales SET last_reconciled_at=?, reconcile_attempts=${ok ? '0' : 'COALESCE(reconcile_attempts,0)+1'} WHERE id=?`).run(now(), id);
   }
   async repriceWholesaleOrder(row, created) {
     let order = created;
@@ -790,6 +792,11 @@ export class SalesService {
       if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot change sale records.', 403, 'CHECKOUT_LOCKED');
       if (!['needs_reconciliation', 'creating', 'failed'].includes(row.status)) throw new AppError('Only a sale that needs review and never reached WooCommerce can be closed here.', 409);
       if (row.woo_order_id) throw new AppError('This sale is linked to a WooCommerce order. Use Reconcile, or cancel the order in WooCommerce first.', 409);
+      // A checkout still talking to Woo may create its order after this search.
+      if (this.locks.has(`prepare:${row.idempotency_key}`) ||
+          (row.status === 'creating' && Date.now() - new Date(row.created_at).getTime() < RECOVERY_WINDOW_MS)) {
+        throw new AppError('This checkout may still be reaching WooCommerce. Wait 15 minutes, press Reconcile, then try again.', 409, 'SALE_BUSY');
+      }
       if (row.payment_method || row.paid_at || row.tendered > 0) throw new AppError('A payment is recorded against this sale. Check the cash or MoMo evidence before closing it.', 409, 'RECONCILIATION_REQUIRED');
       let order;
       try { order = await this.api.findOrderByKey(row.idempotency_key, row.created_at); }
@@ -809,6 +816,7 @@ export class SalesService {
       this.assertLegacySale(id, { readOnly: true });
       if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
       if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot inspect Woo orders or change sale records.', 403, 'CHECKOUT_LOCKED');
+      let checked = false;
       try {
         const order = row.woo_order_id ? await this.api.order(row.woo_order_id) : await this.api.findOrderByKey(row.idempotency_key, row.created_at);
         if (!order) throw new AppError('No matching order found in the bounded search. Do not retry checkout until an owner has independently verified WooCommerce.', 409, 'RECONCILIATION_REQUIRED');
@@ -823,6 +831,7 @@ export class SalesService {
             audit(this.db, user.id, saved.status !== row.status ? 'sale.reconciled' : 'sale.reconcile_checked', id);
           }
         });
+        checked = saved.status !== 'needs_reconciliation';
         return saved;
       } catch (error) {
         localTransaction(this.db, () => {
@@ -835,7 +844,7 @@ export class SalesService {
         });
         throw error;
       } finally {
-        this.markReconcileAttempt(id);
+        this.markReconcileAttempt(id, checked);
       }
     });
   }
@@ -865,14 +874,24 @@ export class SalesService {
     }
     const paidBefore = new Date(Date.now() - 3600000).toISOString();
     const cooldown = new Date(Date.now() - 30000).toISOString();
-    const rows = this.db.prepare(`SELECT id FROM sales WHERE (
+    const candidates = this.db.prepare(`SELECT id, status, idempotency_key, last_reconciled_at, reconcile_attempts FROM sales WHERE (
         status IN ('creating','needs_reconciliation','awaiting_payment')
         OR (status IN ('paid','partially_refunded','refunded') AND updated_at < ?)
       ) AND NOT EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.intent')
         AND (last_reconciled_at IS NULL OR last_reconciled_at < ?)
       ORDER BY CASE WHEN status='needs_reconciliation' THEN 0 WHEN status='creating' THEN 1 WHEN status='awaiting_payment' THEN 2 ELSE 3 END,
         COALESCE(last_reconciled_at,'0000') ASC, updated_at ASC LIMIT ?`)
-      .all(paidBefore, cooldown, limit);
+      .all(paidBefore, cooldown, limit * 5);
+    // A sale that keeps failing (for example one whose Woo order never
+    // existed) waits longer each time: 2, 4, 8 ... minutes, at most 6 hours.
+    // Otherwise it searched WooCommerce and logged a failure every minute,
+    // forever. A checkout still being created is left to its own request.
+    const rows = candidates.filter(row => {
+      if (row.status === 'creating' && this.locks.has(`prepare:${row.idempotency_key}`)) return false;
+      if (row.status !== 'needs_reconciliation' || !row.reconcile_attempts || !row.last_reconciled_at) return true;
+      const wait = Math.min(6 * 3600000, 60000 * 2 ** Math.min(row.reconcile_attempts, 12));
+      return Date.now() - new Date(row.last_reconciled_at).getTime() >= wait;
+    }).slice(0, limit);
     let reconciled = 0, failed = 0;
     for (const row of rows) {
       try { await this.reconcile(user, row.id); reconciled++; }

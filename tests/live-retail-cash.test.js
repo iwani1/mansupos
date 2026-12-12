@@ -296,6 +296,17 @@ test('closing is refused when the key search finds an order, the search fails, o
   assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
 });
 
+test('a checkout that may still be reaching WooCommerce cannot be closed yet', async t => {
+  const { h, id } = await stuckWithoutOrder(t);
+  const body = { reason: 'Checked WooCommerce orders, none for this sale' };
+  h.db.prepare("UPDATE sales SET status='creating' WHERE id=?").run(id);
+  let res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body });
+  assert.equal(res.status, 409); assert.match(res.data.error, /still be reaching/);
+  h.db.prepare('UPDATE sales SET created_at=? WHERE id=?').run(new Date(Date.now() - 20 * 60000).toISOString(), id);
+  res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+});
+
 test('only an owner can close a sale that never reached WooCommerce', async t => {
   const { h, id } = await stuckWithoutOrder(t);
   const username = 'closemanager';
@@ -304,4 +315,24 @@ test('only an owner can close a sale that never reached WooCommerce', async t =>
   await h.request('/auth/password', { method: 'POST', token, body: { currentPassword: 'person-secret-passphrase-123', newPassword: 'person-rotated-passphrase-123' } });
   const res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token, body: { reason: 'Trying without owner rights' } });
   assert.equal(res.status, 403);
+});
+
+test('the background check backs off a sale that keeps failing instead of searching Woo every minute', async t => {
+  const { h, id } = await stuckWithoutOrder(t);
+  let searches = 0;
+  h.api.findOrderByKey = async () => { searches++; return null; };
+  h.db.prepare('UPDATE sales SET last_reconciled_at=NULL, reconcile_attempts=0 WHERE id=?').run(id);
+  const events = () => h.db.prepare("SELECT COUNT(*) n FROM sale_events WHERE sale_id=? AND event='reconcile.failed'").get(id).n;
+  const before = events();
+  await h.sales.reconcilePending();
+  assert.equal(searches, 1);
+  // A minute later it is still waiting (2 minutes after one failure).
+  h.db.prepare('UPDATE sales SET last_reconciled_at=? WHERE id=?').run(new Date(Date.now() - 61000).toISOString(), id);
+  await h.sales.reconcilePending();
+  assert.equal(searches, 1, 'not searched again yet');
+  h.db.prepare('UPDATE sales SET last_reconciled_at=? WHERE id=?').run(new Date(Date.now() - 121000).toISOString(), id);
+  await h.sales.reconcilePending();
+  assert.equal(searches, 2);
+  assert.equal(events() - before, 2);
+  assert.equal(h.db.prepare('SELECT reconcile_attempts n FROM sales WHERE id=?').get(id).n, 2);
 });
