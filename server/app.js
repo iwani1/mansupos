@@ -1123,6 +1123,11 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
     res.json({ sale: await sales.acceptRemoteVersion(req.user, req.params.id, req.body?.reason) });
   });
+  app.post('/api/sales/:id/resolve-payment', auth, role('owner'), sensitiveLimit, async (req, res) => {
+    if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
+    const { outcome, reference, reason } = req.body || {};
+    res.json({ sale: await sales.resolvePayment(req.user, req.params.id, { outcome, reference, reason }) });
+  });
   app.post('/api/sales/:id/close-unplaced', auth, role('owner'), sensitiveLimit, async (req, res) => {
     if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
     res.json({ sale: await sales.closeUnplaced(req.user, req.params.id, req.body?.reason) });

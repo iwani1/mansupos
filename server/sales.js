@@ -793,6 +793,101 @@ export class SalesService {
       return saleView(this.saveRemote(this.get(id, user), order, user.id));
     });
   }
+  // Owner decision for a payment that was recorded in the POS but never
+  // confirmed paid in WooCommerce (connection lost during "Record payment").
+  // Reconcile cannot settle it, because Woo has no POS payment record. After
+  // checking the cash or MoMo statement the owner either finishes it (Woo is
+  // marked paid exactly as a normal payment would) or closes it unpaid (the
+  // unpaid Woo order is cancelled so its stock is released). The order is
+  // re-read first; a paid, refunded or changed order is never touched.
+  async resolvePayment(user, id, { outcome, reference, reason } = {}) {
+    const why = String(reason || '').replace(/\s+/g, ' ').trim();
+    if (!['received', 'not_received'].includes(outcome)) throw new AppError('Choose whether the payment was received.', 400);
+    if (why.length < 10 || why.length > 300) throw new AppError('Give a reason of 10 to 300 characters, e.g. what you checked in the MoMo statement or drawer.', 400);
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id);
+      if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
+      if (this.config.liveReadOnly || !this.config.writesEnabled) throw new AppError('WooCommerce writes are locked. Review this order in WooCommerce.', 403, 'CHECKOUT_LOCKED');
+      if (row.sale_type !== 'retail') throw new AppError('Only retail payments can be resolved here. Review wholesale orders against the approved quote.', 409);
+      if (row.status !== 'needs_reconciliation' || !row.woo_order_id || !row.payment_method) {
+        throw new AppError('Only a sale in review with a recorded but unconfirmed payment can be resolved here. Press Reconcile first.', 409);
+      }
+      const method = row.payment_method;
+      const ref = method === 'cash' ? '' : String(reference ?? '').trim();
+      if (outcome === 'received' && method !== 'cash' && (ref.length < 3 || ref.length > 100)) {
+        throw new AppError('Enter the payment reference from the MoMo, bank or card record (3 to 100 characters).', 400);
+      }
+      let order;
+      try { order = await this.api.order(row.woo_order_id); } catch { throw new AppError('Could not read the WooCommerce order. Nothing was changed; try again.', 503); }
+      this.assertRemoteIdentity(row, order);
+      if (order.currency !== this.config.currency) throw new AppError('The WooCommerce order is not in the store currency. Nothing was changed.', 409, 'RECONCILIATION_REQUIRED');
+      if (remotePaid(order)) throw new AppError('WooCommerce already shows this order as paid. Press Reconcile; if it still needs review, check the order in WooCommerce.', 409, 'ORDER_ALREADY_PAID');
+      if (remoteRefunded(order) > 0) throw new AppError('WooCommerce shows a refund on this unpaid order. Review it in WooCommerce first.', 409, 'RECONCILIATION_REQUIRED');
+      const total = cents(order.total);
+      const cancelled = ['cancelled', 'trash', 'failed'].includes(order.status);
+      const details = { outcome, reason: why, method, previousReference: row.payment_reference || '', wooStatus: order.status };
+      if (outcome === 'received') {
+        if (cancelled) throw new AppError('WooCommerce has cancelled this order, so its stock was released. Start a new sale for these items and record this payment there, then resolve this one as not received.', 409, 'ORDER_CANCELLED');
+        if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_PAYABLE');
+        const problem = retailOrderProblem(row, order);
+        if (problem) throw new AppError(problem, 409, 'RETAIL_ORDER_CHANGED');
+        if (!Number.isSafeInteger(total) || total !== row.total || (method === 'cash' && row.tendered < total)) {
+          throw new AppError('The WooCommerce total no longer matches the payment recorded in the POS. Review the order in WooCommerce first.', 409, 'TOTAL_CHANGED');
+        }
+        localTransaction(this.db, () => {
+          this.db.prepare('UPDATE sales SET payment_reference=?,tendered=?,change_due=?,updated_at=? WHERE id=?')
+            .run(ref, method === 'cash' ? row.tendered : total, method === 'cash' ? row.tendered - total : 0, now(), id);
+          saleEvent(this.db, id, 'payment.resolve_started', user.id, { wooOrderId: row.woo_order_id, amountCents: total, details });
+        });
+        const has = key => (order.meta_data || []).some(meta => meta.key === key);
+        const meta = [['_mansu_pos_payment_recorded', 'externally-collected'], ['_mansu_pos_paid_at', now()]]
+          .filter(([key]) => !has(key)).map(([key, value]) => ({ key, value }));
+        let saved;
+        try {
+          const updated = await this.api.updateOrder(row.woo_order_id, {
+            status: this.config.orderStatus, set_paid: true,
+            payment_method: methodCodes[method], payment_method_title: methodNames[method], transaction_id: ref,
+            ...(meta.length ? { meta_data: meta } : {}),
+          });
+          this.assertRemoteIdentity(row, updated);
+          saved = this.saveRemote(this.get(id, user), updated, user.id);
+        } catch (error) {
+          localTransaction(this.db, () => {
+            this.db.prepare('UPDATE sales SET error=?,updated_at=? WHERE id=?').run('Resolving the payment was interrupted. Press Reconcile to see whether WooCommerce recorded it before trying again.', now(), id);
+            saleEvent(this.db, id, 'woo.payment_uncertain', user.id, { wooOrderId: row.woo_order_id, details: { code: error.code || 'ERROR', resolve: true } });
+          });
+          throw new AppError('WooCommerce did not confirm the payment. Press Reconcile before trying again; do not take the money a second time.', 502, 'RECONCILIATION_REQUIRED');
+        }
+        if (!isSettled(saved.status)) throw new AppError(`WooCommerce did not confirm the payment: ${saved.error || 'the order is still unpaid'}`, 409, 'RECONCILIATION_REQUIRED');
+        localTransaction(this.db, () => {
+          saleEvent(this.db, id, 'payment.verified', user.id, { wooOrderId: row.woo_order_id, amountCents: saved.total, details: { method, resolvedByOwner: true } });
+          audit(this.db, user.id, 'sale.payment_resolved', `${id}:received`);
+        });
+        return saleView(saved);
+      }
+      // Not received: cancel the unpaid Woo order (if still open) and close.
+      if (!cancelled) {
+        if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_CANCELLABLE');
+        saleEvent(this.db, id, 'woo.cancel_started', user.id, { wooOrderId: row.woo_order_id, details: { resolve: true } });
+        let observed;
+        try {
+          observed = await this.api.updateOrder(row.woo_order_id, { status: 'cancelled' });
+          this.assertRemoteIdentity(row, observed);
+        } catch (error) {
+          saleEvent(this.db, id, 'woo.cancel_uncertain', user.id, { wooOrderId: row.woo_order_id, details: { code: error.code || 'ERROR', resolve: true } });
+          throw new AppError('WooCommerce did not confirm the cancellation. Press Reconcile, then try again.', 502, 'RECONCILIATION_REQUIRED');
+        }
+        if (observed.status !== 'cancelled' || remotePaid(observed)) throw new AppError('WooCommerce did not confirm the cancellation. Review the order in WooCommerce.', 409, 'RECONCILIATION_REQUIRED');
+      }
+      localTransaction(this.db, () => {
+        this.db.prepare("UPDATE sales SET status='cancelled',payment_method=NULL,payment_reference=NULL,tendered=NULL,change_due=NULL,error=NULL,updated_at=? WHERE id=?").run(now(), id);
+        saleEvent(this.db, id, 'sale.payment_not_received', user.id, { wooOrderId: row.woo_order_id, amountCents: row.total, details });
+        audit(this.db, user.id, 'sale.payment_resolved', `${id}:not_received`);
+      });
+      return saleView(this.get(id, user));
+    });
+  }
   // Owner decision for a checkout that never reached WooCommerce: no Woo order
   // is linked, no payment was recorded, and a complete search by the POS
   // checkout key still finds no order. The sale is closed locally (no Woo
@@ -848,7 +943,8 @@ export class SalesService {
           }
         });
         checked = saved.status !== 'needs_reconciliation';
-        return saved;
+        // Say what WooCommerce shows, so a sale that stays in review explains why.
+        return { ...saved, wooStatus: String(order.status || '') };
       } catch (error) {
         localTransaction(this.db, () => {
           if (!isSettled(row.status) || error.code === 'RECONCILIATION_REQUIRED') {

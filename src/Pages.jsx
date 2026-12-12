@@ -7,6 +7,9 @@ import { hasKnownStock, stockUnknown, onBackorder } from './stock.js';
 import { wholesaleCents, wholesaleIdentity, matchingWholesalePrice } from './wholesale-pricing.js';
 import { WholesaleQuoteDetails } from './Checkout.jsx';
 
+const wooStatusLabels = { pending: 'pending payment (unpaid)', 'on-hold': 'on hold (unpaid)', processing: 'processing (paid)', completed: 'completed (paid)', cancelled: 'cancelled', failed: 'failed', refunded: 'refunded', trash: 'deleted' };
+const wooStatusLabel = status => wooStatusLabels[status] || status;
+
 export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, hasMore = false, loadingMore = false, onLoadMore, view = 'sales', unsettledTotal = null }) {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
@@ -18,6 +21,9 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
   const [reason, setReason] = useState('');
   const [cancelling, setCancelling] = useState(null);
   const [closing, setClosing] = useState(null);
+  const [resolving, setResolving] = useState(null);
+  const [outcome, setOutcome] = useState('');
+  const [payRef, setPayRef] = useState('');
   // With older sales not yet loaded, a search also asks the server, so an
   // old receipt can be found without pressing "Load older sales" first.
   const [remote, setRemote] = useState(null);
@@ -45,6 +51,18 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
     } catch (error) { notify(error.message, 'error'); refresh(); }
     finally { setBusy(''); }
   }
+  async function resolvePayment(event) {
+    event.preventDefault();
+    const sale = resolving;
+    setBusy(sale.id);
+    try {
+      const result = await api(`/sales/${sale.id}/resolve-payment`, { method: 'POST', body: { outcome, reference: payRef, reason } });
+      setResolving(null);
+      notify(outcome === 'received' ? `${sale.number} is now paid in WooCommerce. You can print the receipt.` : `${sale.number} closed unpaid. The WooCommerce order is cancelled and its items are back in stock.`, result.sale.status === 'needs_reconciliation' ? 'error' : 'success');
+      refresh();
+    } catch (error) { notify(error.message, 'error'); refresh(); }
+    finally { setBusy(''); }
+  }
   async function acceptRemote(event) {
     event.preventDefault();
     const sale = accepting;
@@ -68,6 +86,8 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
   // The details window follows the latest copy of its sale after a refresh.
   const shown = detail && (pool.find(s => s.id === detail.id) || detail);
   const bridgeMismatch = sale => Boolean(sale.onlineBridge) !== Boolean(config.onlineBridgeEnabled);
+  // A payment recorded in the POS that WooCommerce never confirmed.
+  const unconfirmedPayment = s => s.status === 'needs_reconciliation' && (s.saleType || 'retail') === 'retail' && Boolean(s.paymentMethod) && !s.paidAt && Boolean(s.wooOrderId) && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge;
   async function receiptFor(sale) {
     if (bridgeMismatch(sale)) { notify('This sale belongs to a different, disabled checkout path. Review the original attempt.', 'error'); return; }
     if (!sale.onlineBridge) { onReceipt(sale); return; }
@@ -87,7 +107,11 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
     setBusy(sale.id);
     try {
       const result = await api(`/sales/${sale.id}/${type}`, { method: 'POST', body: {} });
-      notify(type === 'reconcile' ? `Order checked: ${result.sale.status.replaceAll('_', ' ')}` : 'Unpaid order cancelled.');
+      const stillReview = type === 'reconcile' && result.sale.status === 'needs_reconciliation';
+      // A sale that stays in review looks unchanged, so say what WooCommerce shows and why.
+      notify(type !== 'reconcile' ? 'Unpaid order cancelled.' : stillReview
+        ? `Checked WooCommerce: still needs review.${result.sale.wooStatus ? ` WooCommerce shows the order as ${wooStatusLabel(result.sale.wooStatus)}.` : ''} ${result.sale.error || ''}`.trim()
+        : `Order checked: ${result.sale.status.replaceAll('_', ' ')}`, stillReview ? 'error' : 'success');
       refresh();
     } catch (error) { notify(error.message, 'error'); refresh(); }
     finally { setBusy(''); }
@@ -115,7 +139,8 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
           {['paid', 'partially_refunded', 'refunded'].includes(s.status) && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} title={bridgeMismatch(s) ? 'This checkout path is currently disabled.' : undefined} onClick={() => receiptFor(s)}><ReceiptText size={16} aria-hidden="true" />{s.onlineBridge ? (config.onlineBridgeLocalTest ? 'Verify test receipt' : 'Verify receipt') : 'Receipt'}</button>}
           {s.status === 'awaiting_payment' && <><button className="button secondary small" disabled={writesBlocked(s)} title={lockReason(s)} onClick={() => onPay(s)}>{s.onlineBridge ? 'Check test hold' : 'Record payment'}</button><IconButton icon={XCircle} label="Cancel unpaid order" className="danger-quiet" disabled={writesBlocked(s)} onClick={() => setCancelling(s)} /></>}
           {['needs_reconciliation', 'creating', 'paid'].includes(s.status) && config.mode !== 'demo' && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => action(s, 'reconcile')}><RotateCcw size={16} aria-hidden="true" />{busy === s.id ? 'Checking…' : 'Reconcile'}</button>}
-          {s.status === 'needs_reconciliation' && (s.saleType || 'retail') === 'retail' && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => { setAccepting(s); setReason(''); }}><CheckCircle2 size={16} aria-hidden="true" />Accept Woo version</button>}
+          {unconfirmedPayment(s) && <button className="button secondary small" disabled={writesBlocked(s)} title={lockReason(s)} onClick={() => { setResolving(s); setOutcome(''); setPayRef(s.paymentReference || ''); setReason(''); }}><CheckCircle2 size={16} aria-hidden="true" />Resolve payment</button>}
+          {s.status === 'needs_reconciliation' && (s.saleType || 'retail') === 'retail' && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge && !unconfirmedPayment(s) && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => { setAccepting(s); setReason(''); }}><CheckCircle2 size={16} aria-hidden="true" />Accept Woo version</button>}
           {['needs_reconciliation', 'creating', 'failed'].includes(s.status) && !s.wooOrderId && !s.paymentMethod && !s.paidAt && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => { setClosing(s); setReason(''); }}><XCircle size={16} aria-hidden="true" />Close sale</button>}
           {s.saleType === 'wholesale' && <button className="button quiet small" onClick={() => setQuote(s)}>View quote</button>}
           <button className="button quiet small" onClick={() => setDetail(s)}>Details</button>
@@ -127,6 +152,20 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
       <label className="field-label" htmlFor="close-unplaced-reason">Reason</label>
       <textarea className="input" id="close-unplaced-reason" required minLength={10} maxLength={300} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="For example: checked WooCommerce Orders, no order for this buyer; no payment taken, will re-enter the sale" />
     </div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={() => setClosing(null)}>Keep for review</button><button className="button primary" disabled={busy === closing.id || reason.trim().length < 10}>{busy === closing.id ? 'Searching WooCommerce…' : 'Close sale'}</button></div></form></Modal>}
+    {resolving && <Modal title="Resolve this payment" subtitle={`${resolving.number} · ${methodLabel[resolving.paymentMethod] || resolving.paymentMethod} · ${money(resolving.total)}`} onClose={() => setResolving(null)} busy={busy === resolving.id} className="accept-remote-modal ds"><form onSubmit={resolvePayment}><div className="modal-body">
+      <Notice tone="warning">The cashier recorded this payment, but WooCommerce never confirmed it. Check {resolving.paymentMethod === 'cash' ? 'the cash drawer' : resolving.paymentMethod === 'momo' ? 'your MoMo statement' : 'the bank or card record'} for {money(resolving.total)}{resolving.buyerName ? ` from ${resolving.buyerName}` : ''} first. The POS reads the order again before changing anything. Your name and reason are kept in the sale history and audit log.</Notice>
+      <p className="field-label" id="resolve-outcome-label">Was the money received?</p>
+      <div role="group" aria-labelledby="resolve-outcome-label" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+        <button type="button" className={`button ${outcome === 'received' ? 'primary' : 'secondary'}`} aria-pressed={outcome === 'received'} onClick={() => setOutcome('received')}>Yes, received</button>
+        <button type="button" className={`button ${outcome === 'not_received' ? 'primary' : 'secondary'}`} aria-pressed={outcome === 'not_received'} onClick={() => setOutcome('not_received')}>No, not received</button>
+      </div>
+      {outcome === 'received' && <p className="field-hint">WooCommerce order #{resolving.wooOrderId} will be marked paid, the same way a normal sale is, and the items leave website stock.</p>}
+      {outcome === 'not_received' && <p className="field-hint">WooCommerce order #{resolving.wooOrderId} will be cancelled so its items go back into stock, and this sale is closed unpaid. Do not hand over the goods.</p>}
+      {outcome === 'received' && resolving.paymentMethod !== 'cash' && <><label className="field-label" htmlFor="resolve-reference">Payment reference</label>
+      <input className="input" id="resolve-reference" required minLength={3} maxLength={100} value={payRef} onChange={e => setPayRef(e.target.value)} placeholder="Transaction ID from the MoMo message or statement" /></>}
+      <label className="field-label" htmlFor="resolve-reason">Reason</label>
+      <textarea className="input" id="resolve-reason" required minLength={10} maxLength={300} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder={outcome === 'not_received' ? 'For example: no MoMo payment in the statement; customer left without the goods' : 'For example: GH₵1,778 MoMo seen in statement at 14:39; connection dropped while recording'} />
+    </div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={() => setResolving(null)}>Keep for review</button><button className="button primary" disabled={busy === resolving.id || !outcome || reason.trim().length < 10 || (outcome === 'received' && resolving.paymentMethod !== 'cash' && payRef.trim().length < 3)}>{busy === resolving.id ? 'Updating WooCommerce…' : outcome === 'not_received' ? 'Cancel order and close sale' : 'Mark paid'}</button></div></form></Modal>}
     {accepting && <Modal title="Accept the WooCommerce version?" subtitle={`${accepting.number} · POS record ${money(accepting.total)}`} onClose={() => setAccepting(null)} busy={busy === accepting.id} className="accept-remote-modal ds"><form onSubmit={acceptRemote}><div className="modal-body">
       <Notice tone="warning">Use this only after you have opened this order in WooCommerce, confirmed the change there was intended (for example a size swap or quantity fix), and checked the cash for this sale. The POS record will be replaced with the WooCommerce lines and total. The old version, your name and your reason are kept in the sale history and audit log.</Notice>
       <p className="field-hint">Payment, refund, currency and order-status problems cannot be accepted here and will still block the sale.</p>

@@ -336,3 +336,71 @@ test('the background check backs off a sale that keeps failing instead of search
   assert.equal(events() - before, 2);
   assert.equal(h.db.prepare('SELECT reconcile_attempts n FROM sales WHERE id=?').get(id).n, 2);
 });
+
+// The connection drops while "Record payment" marks the Woo order paid.
+async function stuckPayment(t) {
+  const h = await harness(t);
+  h.api.state.stock = 5;
+  const prepared = await h.request('/sales/prepare', { method: 'POST', token: h.token, body: cartOf() });
+  assert.equal(prepared.status, 201, JSON.stringify(prepared.data));
+  const id = prepared.data.sale.id;
+  const update = h.api.updateOrder;
+  h.api.updateOrder = async (orderId, body) => { if (body.set_paid) throw new RemoteError('timeout', 502, true); return update(orderId, body); };
+  const paid = await h.request(`/sales/${id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 10000, confirmed: true } });
+  assert.equal(paid.status, 502, JSON.stringify(paid.data));
+  h.api.updateOrder = update;
+  const checked = await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token });
+  assert.equal(checked.data.sale.status, 'needs_reconciliation');
+  assert.equal(checked.data.sale.wooStatus, 'pending', 'Reconcile says what WooCommerce shows');
+  assert.match(checked.data.sale.error, /not confirmed paid/);
+  return { h, id, orderId: checked.data.sale.wooOrderId };
+}
+
+test('an owner can finish a payment that WooCommerce never confirmed', async t => {
+  const { h, id, orderId } = await stuckPayment(t);
+  const short = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'received', reason: 'ok' } });
+  assert.equal(short.status, 400);
+  const res = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'received', reason: 'Cash GH₵100 counted in the drawer; connection dropped' } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.sale.status, 'paid');
+  const order = h.api.state.orders.find(o => o.id === orderId);
+  assert.ok(order.date_paid);
+  assert.equal(order.meta_data.filter(m => m.key === '_mansu_pos_payment_recorded').length, 1);
+  assert.ok(h.db.prepare("SELECT 1 FROM audit WHERE action='sale.payment_resolved' AND subject=?").get(`${id}:received`));
+  const event = JSON.parse(h.db.prepare("SELECT detail_json FROM sale_events WHERE sale_id=? AND event='payment.resolve_started'").get(id).detail_json);
+  assert.match(event.reason, /counted in the drawer/);
+  const again = await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token });
+  assert.equal(again.data.sale.status, 'paid', 'a later check keeps it paid');
+  const twice = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'not_received', reason: 'Second attempt should be refused' } });
+  assert.equal(twice.status, 409);
+});
+
+test('an owner can close an unconfirmed payment as not received; the Woo order is cancelled', async t => {
+  const { h, id, orderId } = await stuckPayment(t);
+  const res = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'not_received', reason: 'No cash in drawer; customer left without goods' } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.sale.status, 'cancelled');
+  assert.equal(res.data.sale.paymentMethod, null);
+  assert.equal(h.api.state.orders.find(o => o.id === orderId).status, 'cancelled');
+  const again = await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token });
+  assert.equal(again.data.sale.status, 'cancelled', 'a later check keeps it closed');
+});
+
+test('resolving refuses a cancelled Woo order as received, and only an owner can resolve', async t => {
+  const { h, id, orderId } = await stuckPayment(t);
+  const username = 'resolvecashier';
+  assert.equal((await h.request('/staff', { method: 'POST', token: h.token, body: { name: username, username, role: 'manager', password: 'person-secret-passphrase-123' } })).status, 201);
+  const token = (await h.request('/auth/login', { method: 'POST', body: { username, password: 'person-secret-passphrase-123' } })).data.token;
+  await h.request('/auth/password', { method: 'POST', token, body: { currentPassword: 'person-secret-passphrase-123', newPassword: 'person-rotated-passphrase-123' } });
+  const staff = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token, body: { outcome: 'received', reason: 'Trying without owner rights' } });
+  assert.equal(staff.status, 403);
+  h.api.state.orders.find(o => o.id === orderId).status = 'cancelled';
+  const updates = h.api.state.updates;
+  const paid = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'received', reason: 'Cash counted but Woo cancelled it' } });
+  assert.equal(paid.status, 409);
+  assert.equal(paid.data.code, 'ORDER_CANCELLED');
+  assert.equal(h.api.state.updates, updates, 'no write to a cancelled order');
+  const closed = await h.request(`/sales/${id}/resolve-payment`, { method: 'POST', token: h.token, body: { outcome: 'not_received', reason: 'Woo already cancelled it; no cash' } });
+  assert.equal(closed.data.sale.status, 'cancelled');
+  assert.equal(h.api.state.updates, updates, 'an already-cancelled order is not written again');
+});
