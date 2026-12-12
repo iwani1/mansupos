@@ -228,7 +228,7 @@ export class SalesService {
           FROM sales ORDER BY created_at DESC, id DESC LIMIT ?`).all(limit);
     return rows.map(saleView);
   }
-  listPage(user, { limit = 250, cursor = '' } = {}) {
+  listPage(user, { limit = 250, cursor = '', q = '' } = {}) {
     const safeLimit = Math.max(1, Math.min(500, Number(limit) || 250));
     let after = null;
     if (cursor) {
@@ -238,6 +238,22 @@ export class SalesService {
     const where = [];
     const params = [];
     if (user.role === 'cashier') { where.push('cashier_id=?'); params.push(user.id); }
+    // The unsettled count covers every sale this user can see, so the Orders
+    // banner never says "nothing waiting" because an older one is not loaded.
+    const unsettled = this.db.prepare(`SELECT COUNT(*) AS n FROM sales WHERE status IN ('creating','awaiting_payment','needs_reconciliation')
+      ${user.role === 'cashier' ? 'AND cashier_id=?' : ''}`).get(...(user.role === 'cashier' ? [user.id] : [])).n;
+    // Search runs over every sale, not just the loaded page: receipt or Woo
+    // order number, buyer, phone, staff, payment reference or product name.
+    const text = String(q || '').trim().slice(0, 80);
+    if (text) {
+      const like = `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
+      const digits = text.replace(/\D/g, '');
+      where.push(`(number LIKE ? ESCAPE '\\' OR CAST(woo_order_id AS TEXT) LIKE ? ESCAPE '\\' OR buyer_name LIKE ? ESCAPE '\\' OR cashier_name LIKE ? ESCAPE '\\'
+        OR payment_reference LIKE ? ESCAPE '\\' OR trade_approved_by_name LIKE ? ESCAPE '\\'
+        OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(sales.items_json) THEN sales.items_json ELSE '[]' END) AS line WHERE json_extract(line.value,'$.name') LIKE ? ESCAPE '\\')
+        ${digits.length >= 4 ? "OR replace(buyer_phone,'+','') LIKE ?" : ''})`);
+      params.push(like, like, like, like, like, like, like, ...(digits.length >= 4 ? [`%${digits.replace(/^0/, '')}%`] : []));
+    }
     if (after) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); params.push(after.createdAt, after.createdAt, after.id); }
     const sql = `SELECT sales.*, EXISTS (SELECT 1 FROM sale_events AS events
       WHERE events.sale_id=sales.id AND events.event='online.intent') AS online_bridge
@@ -246,7 +262,7 @@ export class SalesService {
     const hasMore = rows.length > safeLimit;
     const page = rows.slice(0, safeLimit);
     const last = page.at(-1);
-    return { sales: page.map(saleView), hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
+    return { sales: page.map(saleView), unsettled, hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   }
   async exclusive(key, fn) {
     if (this.locks.has(key)) throw new AppError('This sale is already being processed. Please wait.', 409, 'SALE_BUSY');

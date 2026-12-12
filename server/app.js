@@ -966,7 +966,8 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   app.get('/api/sales', auth, (req, res) => {
     const limit = z.coerce.number().int().min(1).max(500).parse(req.query.limit || 250);
     const cursor = z.string().max(500).optional().parse(req.query.cursor);
-    res.json(sales.listPage(req.user, { limit, cursor }));
+    const q = z.string().max(80).optional().parse(req.query.q);
+    res.json(sales.listPage(req.user, { limit, cursor, q }));
   });
   // Source-limited Owner/Manager payment review: SQLite POS evidence only.
   // No Woo order read, Paystack request, cash update, refund or stock write.
