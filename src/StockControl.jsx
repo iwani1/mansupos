@@ -230,6 +230,9 @@ function AdjustModal({ line, type: initialType, reasons, labels, onClose, notify
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [key] = useState(uuid);
+  // After an unconfirmed write, the same request key can only finish that
+  // exact change, so the inputs are locked until the window is closed.
+  const [unsure, setUnsure] = useState(false);
   const untracked = !line.manageStock;
   const qty = /^\d{1,7}$/.test(quantity.trim()) ? Number(quantity) : null;
   const current = line.stock ?? 0;
@@ -246,7 +249,7 @@ function AdjustModal({ line, type: initialType, reasons, labels, onClose, notify
       const m = res.movement;
       notify(m.written === false ? `Count confirmed: ${line.name} still has ${m.after}.` : `${line.name}: stock ${m.before ?? 'untracked'} → ${m.after}. Website and shop updated.`);
       onClose(); onDone();
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(e.message); if (e.code === 'INVENTORY_UNCERTAIN') setUnsure(true); }
     finally { setBusy(false); }
   }
   const copy = TYPE_COPY[type];
@@ -254,13 +257,13 @@ function AdjustModal({ line, type: initialType, reasons, labels, onClose, notify
   return <Modal title={copy.title} subtitle={`${line.name} · ${line.label}`} onClose={onClose} busy={busy} className="stock-adjust-modal ds">
     <form onSubmit={submit}><div className="modal-body">
       {!untracked && <div className="stock-type-switch" role="group" aria-label="Type of change">
-        {Object.entries(TYPE_COPY).map(([id, c]) => <button type="button" key={id} aria-pressed={type === id} className={type === id ? 'selected' : ''} onClick={() => choose(id)} disabled={busy || (id === 'remove' && !(line.stock > 0))}><c.icon size={16} aria-hidden="true" />{c.title.split(' ')[0]}</button>)}
+        {Object.entries(TYPE_COPY).map(([id, c]) => <button type="button" key={id} aria-pressed={type === id} className={type === id ? 'selected' : ''} onClick={() => choose(id)} disabled={busy || unsure || (id === 'remove' && !(line.stock > 0))}><c.icon size={16} aria-hidden="true" />{c.title.split(' ')[0]}</button>)}
       </div>}
       <p className="stock-adjust-help">{untracked ? 'WooCommerce is not counting this item yet. Enter the quantity on hand to start tracking it on the website and in the shop.' : copy.help}</p>
       <div className="stock-preview" aria-live="polite"><div><span>Now</span><strong>{line.manageStock ? line.stock : '—'}</strong></div><ArrowRight size={20} aria-hidden="true" /><div><span>After</span><strong className={result != null && result <= 0 ? 'danger' : ''}>{result ?? '—'}</strong></div></div>
       <div className="stock-fields">
-        <div className="field"><label className="field-label" htmlFor="stock-adjust-qty">{fieldLabel}</label><input id="stock-adjust-qty" className="input stock-qty-input" inputMode="numeric" autoFocus required value={quantity} onChange={e => setQuantity(e.target.value.replace(/[^\d]/g, ''))} disabled={busy} /></div>
-        {type !== 'count' && <div className="field"><label className="field-label" htmlFor="stock-adjust-reason">Reason</label><select id="stock-adjust-reason" className="select" value={reason} onChange={e => setReason(e.target.value)} disabled={busy}>{reasons[type].map(r => <option key={r} value={r}>{labels[r]}</option>)}</select></div>}
+        <div className="field"><label className="field-label" htmlFor="stock-adjust-qty">{fieldLabel}</label><input id="stock-adjust-qty" className="input stock-qty-input" inputMode="numeric" autoFocus required value={quantity} onChange={e => setQuantity(e.target.value.replace(/[^\d]/g, ''))} disabled={busy || unsure} /></div>
+        {type !== 'count' && <div className="field"><label className="field-label" htmlFor="stock-adjust-reason">Reason</label><select id="stock-adjust-reason" className="select" value={reason} onChange={e => setReason(e.target.value)} disabled={busy || unsure}>{reasons[type].map(r => <option key={r} value={r}>{labels[r]}</option>)}</select></div>}
       </div>
       <div className="field"><label className="field-label" htmlFor="stock-adjust-note">Note</label><input id="stock-adjust-note" className="input" maxLength={200} placeholder={type === 'receive' ? 'e.g. supplier invoice number' : 'e.g. water damage on rail B'} value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></div>
       {result != null && result < 0 && <Notice tone="error">You cannot remove more than the {current} in stock.</Notice>}

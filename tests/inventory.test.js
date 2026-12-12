@@ -168,6 +168,19 @@ test('a stock count refuses to overwrite a quantity that changed while counting'
   assert.equal(h.api.state.untracked.manage, true);
 });
 
+test('every line of a stock count is written, whatever order the options are listed in', async t => {
+  const h = await harness(t);
+  // Option 22 at position 0 and option 21 at position 1 once shared one key.
+  const res = await h.request('/inventory/count', { method: 'POST', token: h.token, body: { key: randomUUID(), lines: [
+    { productId: 20, variationId: 22, counted: 7, expectedStock: null, enableTracking: true },
+    { productId: 20, variationId: 21, counted: 3, expectedStock: 1 },
+  ] } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.deepEqual(res.data.results.map(r => [r.variationId, r.ok, r.movement?.variationId, r.movement?.after]), [[22, true, 22, 7], [21, true, 21, 3]]);
+  assert.equal(h.api.state.untracked.stock, 7);
+  assert.equal(h.api.state.option.stock, 3, 'the second line reached WooCommerce');
+});
+
 test('an unconfirmed Woo write is recorded as uncertain and blocks a blind retry', async t => {
   const h = await harness(t);
   const key = randomUUID();
@@ -178,6 +191,28 @@ test('an unconfirmed Woo write is recorded as uncertain and blocks a blind retry
   const retry = await adjust(h, { key, productId: 10, type: 'receive', quantity: 1, reason: 'delivery' });
   assert.equal(retry.status, 409);
   assert.equal(retry.data.code, 'INVENTORY_UNCERTAIN');
+  assert.match(retry.data.error, /would have set 5, and WooCommerce now shows 4/);
+});
+
+test('a retry confirms an unconfirmed write that did reach WooCommerce, without writing again', async t => {
+  const h = await harness(t);
+  const key = randomUUID();
+  // The write lands but the reply is lost.
+  const original = h.api.updateProduct;
+  h.api.updateProduct = async (id, body) => { await original(id, body); throw new RemoteError('connection reset', 502, true); };
+  const failed = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(failed.data.code, 'INVENTORY_UNCERTAIN');
+  assert.equal(h.api.state.simple.stock, 6);
+  h.api.updateProduct = original;
+  const writes = h.api.state.writes.length;
+  const retry = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(retry.status, 200, JSON.stringify(retry.data));
+  assert.equal(retry.data.movement.confirmedOnRetry, true);
+  assert.equal(retry.data.movement.after, 6);
+  assert.equal(h.api.state.writes.length, writes, 'nothing written twice');
+  assert.equal(h.api.state.simple.stock, 6);
+  const again = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(again.data.replayed, true);
 });
 
 test('owners can change retail prices on WooCommerce; managers and cashiers cannot', async t => {

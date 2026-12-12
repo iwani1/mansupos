@@ -178,3 +178,21 @@ test('receipt lines cannot be edited or deleted', async t => {
   assert.throws(() => h.db.prepare('UPDATE goods_receipt_items SET qty_received=50').run(), /append-only/);
   assert.throws(() => h.db.prepare('DELETE FROM goods_receipts').run(), /cannot be deleted/);
 });
+
+test('posting the same delivery twice at once adds the stock once and refuses the second cleanly', async t => {
+  const h = await harness(t);
+  const { id, order } = await approvedOrder(h);
+  await h.request(`/purchase-orders/${id}/action`, { method: 'POST', token: h.owner, body: { action: 'approve' } });
+  const tee = order.items.find(i => i.productId === 10);
+  const body = { key: randomUUID(), lines: [{ itemId: tee.id, received: 3 }] };
+  const before = h.api.state.stock[10];
+  const write = h.api.updateProduct;
+  h.api.updateProduct = async (...args) => { await new Promise(r => setTimeout(r, 300)); return write.apply(h.api, args); };
+  const [a, b] = await Promise.all([1, 2].map(() => h.request(`/purchase-orders/${id}/receive`, { method: 'POST', token: h.manager, body })));
+  assert.deepEqual([a.status, b.status].sort(), [200, 409], JSON.stringify([a.data, b.data]));
+  assert.equal([a, b].find(r => r.status === 409).data.code, 'PO_BUSY');
+  assert.equal(h.api.state.stock[10], before + 3);
+  const replay = await h.request(`/purchase-orders/${id}/receive`, { method: 'POST', token: h.manager, body });
+  assert.equal(replay.data.replayed, true);
+  assert.equal((await h.request(`/purchase-orders/${id}`, { token: h.manager })).data.order.items.find(i => i.productId === 10).received, 3);
+});

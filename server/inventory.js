@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AppError, RemoteError, now } from './errors.js';
 import { audit } from './db.js';
@@ -263,8 +264,22 @@ export class InventoryService {
     const prior = this.previous(input.key);
     const done = prior.find(entry => ['inventory.stock_adjusted', 'inventory.stock_counted'].includes(entry.action));
     if (done) return { movement: done, replayed: true };
-    if (prior.some(entry => entry.action === 'inventory.stock_uncertain')) {
-      throw new AppError('The earlier attempt with this request may have reached WooCommerce. Refresh inventory and check the quantity before entering a new change.', 409, 'INVENTORY_UNCERTAIN');
+    const unsure = prior.filter(entry => entry.action === 'inventory.stock_uncertain').at(-1);
+    if (unsure) {
+      // Re-read WooCommerce. If it now holds exactly the quantity the earlier
+      // write would have set, that write landed: record it and stop. Without
+      // this, a delivery line whose reply was lost (e.g. a Wi-Fi drop) could
+      // never be posted, because its retry key is fixed.
+      const live = await this.freshTarget(input.productId, input.variationId);
+      if (live.manageStock && Number.isSafeInteger(unsure.after) && live.stock === unsure.after) {
+        const movement = { ...unsure };
+        for (const field of ['action', 'error', 'by', 'at', 'confirmed']) delete movement[field];
+        const action = movement.type === 'count' ? 'inventory.stock_counted' : 'inventory.stock_adjusted';
+        if (!live.demo) this.catalog.patchLine(input.productId, input.variationId, { stock: live.stock });
+        this.record(user, action, { ...movement, written: true, confirmedOnRetry: true });
+        return { movement: { ...movement, written: true, confirmedOnRetry: true, action } };
+      }
+      throw new AppError(`The earlier attempt may have reached WooCommerce: it would have set ${unsure.after}, and WooCommerce now shows ${live.manageStock ? live.stock : 'no tracked quantity'}. Check this item in WooCommerce before entering a new change.`, 409, 'INVENTORY_UNCERTAIN');
     }
     const target = await this.freshTarget(input.productId, input.variationId);
     const base = { key: input.key, productId: input.productId, variationId: input.variationId, name: target.name, label: target.label, sku: target.sku,
@@ -408,7 +423,11 @@ export class InventoryService {
 }
 
 function deriveKey(batchKey, index, line) {
-  // Keep it a valid UUID shape while staying unique per batch line.
-  const suffix = (line.productId * 1000003 + line.variationId + index).toString(16).padStart(12, '0').slice(-12);
-  return `${batchKey.slice(0, 24)}${suffix}`;
+  // A stable, UUID-shaped key per batch line, so a resubmitted batch never
+  // doubles up. It must be unique per line: the old arithmetic version
+  // (productId * 1000003 + variationId + index) gave options 203, 202, 201 at
+  // positions 0, 1, 2 the same key, and the later counts were skipped as
+  // "already done" without reaching WooCommerce.
+  const hex = createHash('sha256').update(`${batchKey}|${index}|${line.productId}|${line.variationId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }

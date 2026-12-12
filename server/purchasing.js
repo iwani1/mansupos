@@ -45,7 +45,7 @@ export const costSchema = z.object({ ...lineId, cost: cents }).strict();
 
 export class PurchasingService {
   constructor(db, inventory, config) {
-    this.db = db; this.inventory = inventory; this.config = config;
+    this.db = db; this.inventory = inventory; this.config = config; this.receiving = new Set();
     db.exec(`
       CREATE TABLE IF NOT EXISTS suppliers (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
         address TEXT NOT NULL DEFAULT '', reference TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, created_by TEXT NOT NULL);
@@ -202,6 +202,13 @@ export class PurchasingService {
    */
   async receive(user, poId, input) {
     this.locked();
+    // One delivery at a time per order: a double-click or two staff posting at
+    // once raced past the excess check and then hit a raw database error.
+    if (this.receiving.has(poId)) throw new AppError('A delivery for this order is already being posted. Wait a moment, then refresh.', 409, 'PO_BUSY');
+    this.receiving.add(poId);
+    try { return await this.postReceipt(user, poId, input); } finally { this.receiving.delete(poId); }
+  }
+  async postReceipt(user, poId, input) {
     const state = this.inventory.writes();
     if (!state.enabled) throw new AppError(state.reason, 403, 'INVENTORY_WRITES_LOCKED');
     const po = this.db.prepare('SELECT * FROM purchase_orders WHERE id=?').get(poId);

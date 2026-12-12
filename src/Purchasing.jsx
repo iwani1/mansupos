@@ -278,6 +278,9 @@ function ReceiveForm({ order, notify, onCancel, onDone }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [key] = useState(uuid);
+  // Once part of a delivery is posted, a retry finishes only the lines saved
+  // with the first attempt, so the inputs are locked to match.
+  const [partial, setPartial] = useState(false);
   const set = (itemId, patch) => setRows(r => ({ ...r, [itemId]: { ...r[itemId], ...patch } }));
   const lines = open.map(i => ({ item: i, row: rows[i.id] })).map(({ item, row }) => ({ item, received: Number(row.received || 0), damaged: Number(row.damaged || 0), cost: cedis(row.cost) }));
   const over = lines.filter(l => l.received > l.item.outstanding);
@@ -289,7 +292,8 @@ function ReceiveForm({ order, notify, onCancel, onDone }) {
       const r = await api(`/purchase-orders/${order.id}/receive`, { method: 'POST', body: { key, invoiceRef: invoiceRef.trim(), note: note.trim(), allowExcess: excess,
         lines: lines.filter(l => l.received > 0 || l.damaged > 0).map(l => ({ itemId: l.item.id, received: l.received, damaged: l.damaged, unitCost: l.cost })) } });
       if (r.failures.length) {
-        setError(`${r.failures.length} line(s) were not added: ${r.failures.map(f => `${f.name}${f.label ? ` ${f.label}` : ''} — ${f.error}`).join('; ')}. Press "Post delivery" again to retry only those lines.`);
+        setPartial(true);
+        setError(`${r.failures.length} line(s) were not added: ${r.failures.map(f => `${f.name}${f.label ? ` ${f.label}` : ''} — ${f.error}`).join('; ')}. Press "Retry the remaining lines" to try only those lines again. The quantities are locked to what was first sent.`);
         notify('Delivery partly posted. Some lines need a retry.', 'error');
         return;
       }
@@ -300,18 +304,18 @@ function ReceiveForm({ order, notify, onCancel, onDone }) {
   }
   return <div className="form-stack">
     <Notice>Count what actually arrived. Good units are added to stock straight away; damaged units are recorded but not added. Posting the same delivery twice never adds stock twice.</Notice>
-    <div className="po-grid"><label>Supplier invoice / delivery note (optional)<input className="input" maxLength={80} value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} /></label>
-      <label>Note (optional)<input className="input" maxLength={300} value={note} onChange={e => setNote(e.target.value)} /></label></div>
+    <div className="po-grid"><label>Supplier invoice / delivery note (optional)<input className="input" maxLength={80} disabled={partial || busy} value={invoiceRef} onChange={e => setInvoiceRef(e.target.value)} /></label>
+      <label>Note (optional)<input className="input" maxLength={300} disabled={partial || busy} value={note} onChange={e => setNote(e.target.value)} /></label></div>
     <div className="table-scroll" role="region" aria-label="Delivery lines" tabIndex={0}><table className="pe-table"><thead><tr><th>Item</th><th className="right">Outstanding</th><th>Good units</th><th>Damaged</th><th>Unit cost (GH₵)</th></tr></thead><tbody>
       {open.map(i => <tr key={i.id} className={Number(rows[i.id].received) > i.outstanding ? 'po-over' : ''}><td><strong>{i.name}</strong><small>{i.label}{i.sku ? ` · ${i.sku}` : ''}</small></td>
         <td className="right tabular">{i.outstanding}</td>
-        <td><input className="input po-num" inputMode="numeric" aria-label={`Good units for ${lineName(i)}`} value={rows[i.id].received} onChange={e => set(i.id, { received: e.target.value.replace(/\D/g, '') })} /></td>
-        <td><input className="input po-num" inputMode="numeric" aria-label={`Damaged units for ${lineName(i)}`} value={rows[i.id].damaged} onChange={e => set(i.id, { damaged: e.target.value.replace(/\D/g, '') })} /></td>
-        <td><input className="input po-num" inputMode="decimal" aria-label={`Unit cost for ${lineName(i)}`} value={rows[i.id].cost} onChange={e => set(i.id, { cost: e.target.value.replace(/[^\d.]/g, '') })} /></td></tr>)}
+        <td><input className="input po-num" inputMode="numeric" aria-label={`Good units for ${lineName(i)}`} disabled={partial || busy} value={rows[i.id].received} onChange={e => set(i.id, { received: e.target.value.replace(/\D/g, '') })} /></td>
+        <td><input className="input po-num" inputMode="numeric" aria-label={`Damaged units for ${lineName(i)}`} disabled={partial || busy} value={rows[i.id].damaged} onChange={e => set(i.id, { damaged: e.target.value.replace(/\D/g, '') })} /></td>
+        <td><input className="input po-num" inputMode="decimal" aria-label={`Unit cost for ${lineName(i)}`} disabled={partial || busy} value={rows[i.id].cost} onChange={e => set(i.id, { cost: e.target.value.replace(/[^\d.]/g, '') })} /></td></tr>)}
     </tbody></table></div>
-    {over.length > 0 && <label className="check-label"><input type="checkbox" checked={excess} onChange={e => setExcess(e.target.checked)} />The supplier sent more than ordered for {over.length} line(s). Accept the extra units.</label>}
+    {over.length > 0 && <label className="check-label"><input type="checkbox" disabled={partial || busy} checked={excess} onChange={e => setExcess(e.target.checked)} />The supplier sent more than ordered for {over.length} line(s). Accept the extra units.</label>}
     {error && <Notice tone="error">{error}</Notice>}
-    <div className="po-actions"><button className="button secondary" onClick={onCancel} disabled={busy}>Back</button><button className="button primary" onClick={post} disabled={!valid || busy}>{busy ? 'Posting…' : 'Post delivery'}</button></div>
+    <div className="po-actions"><button className="button secondary" onClick={onCancel} disabled={busy}>Back</button><button className="button primary" onClick={post} disabled={!valid || busy}>{busy ? 'Posting…' : partial ? 'Retry the remaining lines' : 'Post delivery'}</button></div>
   </div>;
 }
 
