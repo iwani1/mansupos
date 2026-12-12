@@ -250,3 +250,58 @@ test('only an owner can accept a WooCommerce version', async t => {
   }
   assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
 });
+
+async function stuckWithoutOrder(t) {
+  const h = await harness(t);
+  h.api.state.stock = 5;
+  // The Woo create call never answers, so no order is linked to the sale.
+  h.api.createOrder = async () => { throw new RemoteError('timeout', 502); };
+  const prepared = await h.request('/sales/prepare', { method: 'POST', token: h.token, body: cartOf() });
+  assert.notEqual(prepared.status, 201, JSON.stringify(prepared.data));
+  const row = h.db.prepare('SELECT id, status, woo_order_id FROM sales ORDER BY created_at DESC LIMIT 1').get();
+  assert.equal(row.woo_order_id, null);
+  const checked = await h.request(`/sales/${row.id}/reconcile`, { method: 'POST', token: h.token });
+  assert.equal(checked.status, 409, JSON.stringify(checked.data));
+  assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(row.id).status, 'needs_reconciliation');
+  return { h, id: row.id };
+}
+
+test('an owner can close a sale that never reached WooCommerce; it no longer needs review', async t => {
+  const { h, id } = await stuckWithoutOrder(t);
+  const short = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body: { reason: 'ok' } });
+  assert.equal(short.status, 400);
+  const res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body: { reason: 'Checked WooCommerce orders, none for this sale; no cash taken' } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.sale.status, 'cancelled');
+  assert.equal(res.data.sale.error, null);
+  const event = h.db.prepare("SELECT detail_json FROM sale_events WHERE sale_id=? AND event='sale.closed_no_remote_order'").get(id);
+  assert.match(JSON.parse(event.detail_json).reason, /none for this sale/);
+  assert.ok(h.db.prepare("SELECT 1 FROM audit WHERE action='sale.closed_no_remote_order' AND subject=?").get(id));
+  assert.equal(h.api.state.updates, 0, 'Nothing was written to WooCommerce');
+});
+
+test('closing is refused when the key search finds an order, the search fails, or payment was recorded', async t => {
+  const { h, id } = await stuckWithoutOrder(t);
+  const body = { reason: 'Checked WooCommerce orders, none for this sale' };
+  h.api.findOrderByKey = async () => ({ id: 950, number: '950' });
+  let res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body });
+  assert.equal(res.status, 409); assert.match(res.data.error, /#950/);
+  h.api.findOrderByKey = async () => { throw new RemoteError('WooCommerce returned an incomplete order search.', 502); };
+  res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body });
+  assert.equal(res.status, 503);
+  h.api.findOrderByKey = async () => null;
+  h.db.prepare("UPDATE sales SET payment_method='cash' WHERE id=?").run(id);
+  res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token: h.token, body });
+  assert.equal(res.status, 409);
+  assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
+});
+
+test('only an owner can close a sale that never reached WooCommerce', async t => {
+  const { h, id } = await stuckWithoutOrder(t);
+  const username = 'closemanager';
+  assert.equal((await h.request('/staff', { method: 'POST', token: h.token, body: { name: username, username, role: 'manager', password: 'person-secret-passphrase-123' } })).status, 201);
+  const token = (await h.request('/auth/login', { method: 'POST', body: { username, password: 'person-secret-passphrase-123' } })).data.token;
+  await h.request('/auth/password', { method: 'POST', token, body: { currentPassword: 'person-secret-passphrase-123', newPassword: 'person-rotated-passphrase-123' } });
+  const res = await h.request(`/sales/${id}/close-unplaced`, { method: 'POST', token, body: { reason: 'Trying without owner rights' } });
+  assert.equal(res.status, 403);
+});

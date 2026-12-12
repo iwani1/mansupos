@@ -775,6 +775,34 @@ export class SalesService {
       return saleView(this.saveRemote(this.get(id, user), order, user.id));
     });
   }
+  // Owner decision for a checkout that never reached WooCommerce: no Woo order
+  // is linked, no payment was recorded, and a complete search by the POS
+  // checkout key still finds no order. The sale is closed locally (no Woo
+  // write) so it stops blocking new orders for the same goods. Any order that
+  // turns up in the search is refused here and must go through Reconcile.
+  async closeUnplaced(user, id, reason) {
+    const why = String(reason || '').replace(/\s+/g, ' ').trim();
+    if (why.length < 10 || why.length > 300) throw new AppError('Give a reason of 10 to 300 characters, e.g. that you checked WooCommerce and no order exists.', 400);
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id, { readOnly: true });
+      if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
+      if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot change sale records.', 403, 'CHECKOUT_LOCKED');
+      if (!['needs_reconciliation', 'creating', 'failed'].includes(row.status)) throw new AppError('Only a sale that needs review and never reached WooCommerce can be closed here.', 409);
+      if (row.woo_order_id) throw new AppError('This sale is linked to a WooCommerce order. Use Reconcile, or cancel the order in WooCommerce first.', 409);
+      if (row.payment_method || row.paid_at || row.tendered > 0) throw new AppError('A payment is recorded against this sale. Check the cash or MoMo evidence before closing it.', 409, 'RECONCILIATION_REQUIRED');
+      let order;
+      try { order = await this.api.findOrderByKey(row.idempotency_key, row.created_at); }
+      catch (error) { throw new AppError(`WooCommerce could not be fully searched, so nothing was changed. ${error.message || ''}`.trim(), 503); }
+      if (order) throw new AppError(`WooCommerce order #${order.number || order.id} uses this checkout. Nothing was closed; use Reconcile to link it.`, 409, 'RECONCILIATION_REQUIRED');
+      localTransaction(this.db, () => {
+        this.db.prepare('UPDATE sales SET status=?,error=NULL,updated_at=? WHERE id=?').run('cancelled', now(), id);
+        saleEvent(this.db, id, 'sale.closed_no_remote_order', user.id, { details: { reason: why, previousStatus: row.status } });
+        audit(this.db, user.id, 'sale.closed_no_remote_order', id);
+      });
+      return saleView(this.get(id, user));
+    });
+  }
   async reconcile(user, id) {
     return this.exclusive(`sale:${id}`, async () => {
       const row = this.get(id, user);

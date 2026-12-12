@@ -1121,6 +1121,10 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
     res.json({ sale: await sales.acceptRemoteVersion(req.user, req.params.id, req.body?.reason) });
   });
+  app.post('/api/sales/:id/close-unplaced', auth, role('owner'), sensitiveLimit, async (req, res) => {
+    if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
+    res.json({ sale: await sales.closeUnplaced(req.user, req.params.id, req.body?.reason) });
+  });
   app.post('/api/sales/:id/cancel', auth, async (req, res) => {
     if (online && !online.isOnline(req.params.id)) throw new AppError('Older Woo orders need separate legacy review while the bridge is enabled.', 409);
     res.json({ sale: await (online ? online.cancel(req.user, req.params.id) : sales.cancel(req.user, req.params.id)) });

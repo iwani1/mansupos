@@ -17,6 +17,19 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
   const [accepting, setAccepting] = useState(null);
   const [reason, setReason] = useState('');
   const [cancelling, setCancelling] = useState(null);
+  const [closing, setClosing] = useState(null);
+  async function closeUnplaced(event) {
+    event.preventDefault();
+    const sale = closing;
+    setBusy(sale.id);
+    try {
+      await api(`/sales/${sale.id}/close-unplaced`, { method: 'POST', body: { reason } });
+      setClosing(null);
+      notify(`${sale.number} closed. WooCommerce has no order for it, so nothing was sent to the store.`, 'success');
+      refresh();
+    } catch (error) { notify(error.message, 'error'); refresh(); }
+    finally { setBusy(''); }
+  }
   async function acceptRemote(event) {
     event.preventDefault();
     const sale = accepting;
@@ -84,11 +97,17 @@ export function Sales({ sales, config, user, refresh, onReceipt, onPay, notify, 
           {s.status === 'awaiting_payment' && <><button className="button secondary small" disabled={writesBlocked(s)} title={lockReason(s)} onClick={() => onPay(s)}>{s.onlineBridge ? 'Check test hold' : 'Record payment'}</button><IconButton icon={XCircle} label="Cancel unpaid order" className="danger-quiet" disabled={writesBlocked(s)} onClick={() => setCancelling(s)} /></>}
           {['needs_reconciliation', 'creating', 'paid'].includes(s.status) && config.mode !== 'demo' && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => action(s, 'reconcile')}><RotateCcw size={16} aria-hidden="true" />{busy === s.id ? 'Checking…' : 'Reconcile'}</button>}
           {s.status === 'needs_reconciliation' && (s.saleType || 'retail') === 'retail' && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => { setAccepting(s); setReason(''); }}><CheckCircle2 size={16} aria-hidden="true" />Accept Woo version</button>}
+          {['needs_reconciliation', 'creating', 'failed'].includes(s.status) && !s.wooOrderId && !s.paymentMethod && !s.paidAt && user?.role === 'owner' && config.mode !== 'demo' && !s.onlineBridge && <button className="button secondary small" disabled={busy === s.id || bridgeMismatch(s)} onClick={() => { setClosing(s); setReason(''); }}><XCircle size={16} aria-hidden="true" />Close sale</button>}
           {s.saleType === 'wholesale' && <button className="button quiet small" onClick={() => setQuote(s)}>View quote</button>}
           <button className="button quiet small" onClick={() => setDetail(s)}>Details</button>
         </div>{s.error && <small className="error-text">{s.error}</small>}</td></tr>)}</tbody></table></TableRegion>}
       <div className="table-footer"><span>{sales.length} loaded{hasMore ? ' · older sales available' : ''}</span><span>{config.mode === 'demo' ? 'Demo records only · no real transactions' : 'Payment recording does not mean payment processing'}</span>{hasMore && <button className="button secondary small" onClick={onLoadMore} disabled={loadingMore}>{loadingMore ? <><LoaderCircle className="spin" size={16} aria-hidden="true" />Loading…</> : 'Load older sales'}</button>}</div></section>
     {cancelling && <ConfirmDialog title="Cancel this unpaid order?" confirmLabel="Cancel order" cancelLabel="Keep order" onCancel={() => setCancelling(null)} onConfirm={() => { const sale = cancelling; setCancelling(null); action(sale, 'cancel'); }}>{cancelling.number} · {money(cancelling.total)}. No payment may be collected against it afterwards.</ConfirmDialog>}
+    {closing && <Modal title="Close a sale that never reached WooCommerce?" subtitle={`${closing.number} · no WooCommerce order linked`} onClose={() => setClosing(null)} busy={busy === closing.id} className="accept-remote-modal ds"><form onSubmit={closeUnplaced}><div className="modal-body">
+      <Notice tone="warning">Use this only when no money was taken and no goods left the shop for this sale. The POS searches WooCommerce again by this checkout's key first. If an order turns up, nothing is closed. Otherwise the sale is marked cancelled in the POS only; nothing is sent to WooCommerce and no stock changes. Your name and reason are kept in the sale history and audit log.</Notice>
+      <label className="field-label" htmlFor="close-unplaced-reason">Reason</label>
+      <textarea className="input" id="close-unplaced-reason" required minLength={10} maxLength={300} rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder="For example: checked WooCommerce Orders, no order for this buyer; no payment taken, will re-enter the sale" />
+    </div><div className="modal-footer" role="group" aria-label="Dialog actions"><button type="button" className="button secondary" onClick={() => setClosing(null)}>Keep for review</button><button className="button primary" disabled={busy === closing.id || reason.trim().length < 10}>{busy === closing.id ? 'Searching WooCommerce…' : 'Close sale'}</button></div></form></Modal>}
     {accepting && <Modal title="Accept the WooCommerce version?" subtitle={`${accepting.number} · POS record ${money(accepting.total)}`} onClose={() => setAccepting(null)} busy={busy === accepting.id} className="accept-remote-modal ds"><form onSubmit={acceptRemote}><div className="modal-body">
       <Notice tone="warning">Use this only after you have opened this order in WooCommerce, confirmed the change there was intended (for example a size swap or quantity fix), and checked the cash for this sale. The POS record will be replaced with the WooCommerce lines and total. The old version, your name and your reason are kept in the sale history and audit log.</Notice>
       <p className="field-hint">Payment, refund, currency and order-status problems cannot be accepted here and will still block the sale.</p>
