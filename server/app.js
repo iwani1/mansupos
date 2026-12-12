@@ -347,6 +347,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   app.get('/api/returns/sale/:saleId', auth, role('owner', 'manager'), (req, res) => res.json(returns.forUser(req.user, z.string().min(1).max(80).parse(req.params.saleId))));
   app.get('/api/returns', auth, role('owner', 'manager'), (_req, res) => res.json({ returns: returns.list() }));
   app.post('/api/returns', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.create(req.user, returnSchema.parse(req.body))));
+  app.post('/api/returns/:id/finish', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.finish(req.user, z.string().uuid().parse(req.params.id))));
   app.post('/api/returns/items/:id/resolve', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.resolve(req.user, z.string().uuid().parse(req.params.id), resolveSchema.parse(req.body))));
 
   // Add / edit website product listings (owner and manager).
@@ -1163,11 +1164,27 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const methods = ['cash','momo','bank','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const saleTypes = ['retail','wholesale'].map(type => { const matches = rows.filter(s => s.saleType === type); return { type, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const daily = Array.from({ length: days }, (_, i) => { const date = new Date(since); date.setUTCDate(date.getUTCDate() + i); const key = date.toISOString().slice(0,10); const matches = rows.filter(s => s.paidAt?.startsWith(key)); return { date: key, total: matches.reduce((sum,s) => sum + net(s), 0), count: matches.length }; });
+    // Units that came back on a POS return were refunded line by line, so
+    // they are no longer sold. A refund made only in WooCommerce has no
+    // line detail and is not attributed to a product.
+    const returned = new Map();
+    const hasReturns = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_returns'").get();
+    if (hasReturns && active.length) {
+      const returnedLines = db.prepare(`SELECT r.sale_id AS saleId, i.product_id AS productId, i.variation_id AS variationId, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_refund) AS refund
+        FROM customer_return_items i JOIN customer_returns r ON r.id=i.return_id
+        WHERE r.status IN ('refunded','completed','cash_review') AND r.sale_id IN (SELECT value FROM json_each(?))
+        GROUP BY r.sale_id, i.product_id, i.variation_id`).all(JSON.stringify(active.map(sale => sale.id)));
+      for (const line of returnedLines) returned.set(`${line.saleId}:${line.productId}:${line.variationId}`, line);
+    }
+    const soldLines = active.flatMap(sale => sale.items.map(item => {
+      const back = returned.get(`${sale.id}:${item.productId}:${item.variationId || 0}`);
+      return { ...item, quantity: Math.max(0, item.quantity - (back?.quantity || 0)), total: Math.max(0, item.total - (back?.refund || 0)) };
+    })).filter(item => item.quantity > 0);
     const products = new Map();
-    for (const sale of active) for (const item of sale.items) { const key = `${item.productId}:${item.variationId}`; const p = products.get(key) || { name: item.name, label: item.label, quantity: 0, total: 0 }; p.quantity += item.quantity; p.total += item.total; products.set(key,p); }
+    for (const item of soldLines) { const key = `${item.productId}:${item.variationId}`; const p = products.get(key) || { name: item.name, label: item.label, quantity: 0, total: 0 }; p.quantity += item.quantity; p.total += item.total; products.set(key,p); }
     res.json({ days, since: since.toISOString(), total, gross, refunded, orders: rows.length, activeOrders: active.length, refundedOrders: rows.length - active.length,
       reviewRequiredOrders: rows.filter(s => s.status === 'needs_reconciliation').length,
-      items: active.reduce((sum,s) => sum + s.items.reduce((n,i) => n + i.quantity,0),0), average: rows.length ? Math.round(total / rows.length) : 0, methods, saleTypes, daily, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
+      items: soldLines.reduce((sum,i) => sum + i.quantity,0), average: rows.length ? Math.round(total / rows.length) : 0, methods, saleTypes, daily, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
       scope: 'Recorded POS payments, including previously paid receipts under review. Woo refunds are observations, not proof of cash payouts. Excludes legacy POS-only In-store cash receipts and online website orders.' });
   });
   app.get('/api/reports/export', auth, role('owner', 'manager'), (req, res) => {

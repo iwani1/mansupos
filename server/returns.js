@@ -121,6 +121,14 @@ export class ReturnsService {
     this.requireWrites();
     return this.exclusive(() => this.process(user, input));
   }
+  // Resume a return whose screen was closed before it finished. It runs the
+  // same steps under the return's own key, so it never refunds twice.
+  finish(user, id) {
+    this.requireWrites();
+    const ret = this.db.prepare('SELECT idempotency_key,sale_id FROM customer_returns WHERE id=?').get(id);
+    if (!ret) throw new AppError('Return not found.', 404);
+    return this.exclusive(() => this.process(user, { key: ret.idempotency_key, saleId: ret.sale_id }));
+  }
   async process(user, input) {
     let ret = this.db.prepare('SELECT * FROM customer_returns WHERE idempotency_key=?').get(input.key);
     if (ret && ret.sale_id !== input.saleId) throw new AppError('This request belongs to a different sale.', 409);

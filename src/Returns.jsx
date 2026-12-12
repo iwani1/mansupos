@@ -58,7 +58,7 @@ export default function Returns({ notify, refreshCatalog }) {
       </div>
       {tab === 'new' && <NewReturn canWrite={data.writes.enabled} notify={notify} onDone={() => { changed(); }} />}
       {tab === 'awaiting' && <Awaiting items={data.awaiting} canWrite={data.writes.enabled} notify={notify} onChanged={changed} />}
-      {tab === 'history' && <ReturnHistory returns={history} />}
+      {tab === 'history' && <ReturnHistory returns={history} canWrite={data.writes.enabled} notify={notify} onChanged={changed} />}
     </>}
   </div>;
 }
@@ -184,13 +184,29 @@ function Awaiting({ items, canWrite, notify, onChanged }) {
   </section>;
 }
 
-function ReturnHistory({ returns }) {
+// A return left unfinished (refund unconfirmed, cash or stock still to
+// record) can be finished from here even after its screen was closed.
+const unfinished = r => ['refunding', 'refunded'].includes(r.status) || (['completed', 'cash_review'].includes(r.status) && r.items.some(i => i.stockStatus === 'pending'));
+
+function ReturnHistory({ returns, canWrite, notify, onChanged }) {
+  const [busy, setBusy] = useState('');
+  async function finish(r) {
+    setBusy(r.id);
+    try {
+      const res = await api(`/returns/${r.id}/finish`, { method: 'POST' });
+      if (res.failures.length) notify(`${r.number}: some items are still not back in stock. Try Finish again.`, 'error');
+      else notify(`${r.number} finished.`);
+      if (res.return.status === 'cash_review') notify(res.return.error, 'error');
+      onChanged();
+    } catch (e) { notify(e.message, 'error'); }
+    finally { setBusy(''); }
+  }
   if (!returns?.length) return <section className="surface"><Empty icon={History} title="No returns yet">Completed returns appear here.</Empty></section>;
   return <section className="surface records-surface">
     <TableRegion label="Return history"><table className="responsive-table po-table"><thead><tr><th>Return</th><th>Items</th><th>Status</th><th className="right">Refund</th><th>By</th></tr></thead><tbody>
       {returns.map(r => <tr key={r.id}><td data-label="Return"><strong className="table-primary">{r.number}</strong><small>Sale {r.saleNumber} · {r.reasonLabel}{r.note ? ` · ${r.note}` : ''}</small></td>
         <td data-label="Items">{r.items.map(i => <small key={i.id}>{i.quantity} × {label(i)} — {i.resolution ? `${i.dispositionLabel} → ${i.resolutionLabel}` : i.dispositionLabel}{i.stockStatus === 'restocked' ? ` (stock ${i.stockBefore} → ${i.stockAfter})` : ''}</small>)}</td>
-        <td data-label="Status"><Badge dot tone={(STATUS[r.status] || ['', 'neutral'])[1]}>{(STATUS[r.status] || [r.status])[0]}</Badge>{r.error && <small className="error-text">{r.error}</small>}</td>
+        <td data-label="Status"><Badge dot tone={(STATUS[r.status] || ['', 'neutral'])[1]}>{(STATUS[r.status] || [r.status])[0]}</Badge>{r.error && <small className="error-text">{r.error}</small>}{unfinished(r) && <button className="button secondary small" disabled={!canWrite || busy === r.id} onClick={() => finish(r)}>{busy === r.id ? 'Finishing…' : 'Finish'}</button>}</td>
         <td data-label="Refund" className="right tabular">{money(r.refundTotal)}<small>{r.paymentMethod}{r.cashRecorded ? ' · cash out recorded' : ''}</small></td>
         <td data-label="By">{r.createdByName}<small>{dateTime(r.createdAt)}</small></td></tr>)}
     </tbody></table></TableRegion>

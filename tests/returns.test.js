@@ -204,3 +204,47 @@ test('a POS return with its cash out recorded is not flagged as an unproven cash
   assert.ok((after.cases || after.items || []).some(c => (c.saleId === h.saleId || c.id === h.saleId) && c.issueCodes.includes('cash_refund_payout_unverified')));
   assert.equal(await shiftOf(), 5000, 'a WooCommerce-only refund is still flagged on the shift');
 });
+
+test('sales reports do not count items that came back on a POS return as sold', async t => {
+  const h = await harness(t);
+  const before = (await h.request('/reports?days=1', { token: h.token })).data;
+  assert.equal(before.items, 3);
+  await ret(h, [{ productId: 10, variationId: 0, quantity: 1, disposition: 'restock' }]);
+  const report = (await h.request('/reports?days=1', { token: h.token })).data;
+  assert.equal(report.total, 30000);
+  assert.equal(report.items, 2, 'the returned tee is no longer counted as sold');
+  const tee = report.topProducts.find(p => p.name === 'Plain Tee');
+  assert.deepEqual({ quantity: tee.quantity, total: tee.total }, { quantity: 1, total: 10000 });
+  // Returning the rest of the tees drops the product from the sold list.
+  await ret(h, [{ productId: 10, variationId: 0, quantity: 1, disposition: 'restock' }]);
+  const later = (await h.request('/reports?days=1', { token: h.token })).data;
+  assert.equal(later.items, 1);
+  assert.equal(later.topProducts.some(p => p.name === 'Plain Tee'), false);
+});
+
+test('a drawer left open longer than the history window still shows in recent shifts', async t => {
+  const h = await harness(t);
+  h.db.prepare('UPDATE shifts SET opened_at=? WHERE id=?').run(new Date(Date.now() - 45 * 86400000).toISOString(), h.shiftId);
+  const listed = (await h.request('/shifts?days=30', { token: h.token })).data.shifts;
+  assert.ok(listed.some(s => s.id === h.shiftId && s.status === 'open'), 'an open drawer must never drop out of view');
+});
+
+test('a shift with an unfinished cash return cannot be closed until the return is finished', async t => {
+  const h = await harness(t);
+  h.api.state.lostResponse = true;
+  const body = { key: randomUUID(), saleId: h.saleId, reason: 'faulty', note: '', lines: [{ productId: 10, variationId: 0, quantity: 1, disposition: 'restock' }] };
+  assert.equal((await h.request('/returns', { method: 'POST', token: h.token, body })).data.code, 'REFUND_UNCONFIRMED');
+  const blocked = await h.request(`/shifts/${h.shiftId}/close`, { method: 'POST', token: h.token, body: { closingCash: 45000 } });
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.data));
+  assert.match(blocked.data.error, /return/i);
+  // The screen was closed: the return is finished from history by its id.
+  const stuck = (await h.request('/returns', { token: h.token })).data.returns[0];
+  assert.equal(stuck.status, 'refunding');
+  const finished = await h.request(`/returns/${stuck.id}/finish`, { method: 'POST', token: h.token });
+  assert.equal(finished.status, 200, JSON.stringify(finished.data));
+  assert.equal(finished.data.return.status, 'completed');
+  assert.equal(h.api.state.creates, 1, 'the unconfirmed refund was adopted, not repeated');
+  const closed = await h.request(`/shifts/${h.shiftId}/close`, { method: 'POST', token: h.token, body: { closingCash: 35000 } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.data));
+  assert.equal(closed.data.shift.variance, 0, 'the refund cash-out is in the counted drawer');
+});
