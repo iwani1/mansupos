@@ -47,6 +47,10 @@ try {
   await page.locator('.product-card:not([disabled])').first().click();
   await page.getByRole('button', { name: /Prepare order GH/ }).click();
   await modal.getByText('Includes GH₵5.00 tax · authoritative store total').waitFor();
+  // The physical count tools run only on the read-only pilot; a trading till
+  // must not offer a page whose every panel is locked.
+  if (await page.locator('[data-nav="physicalCounts"]').count()) throw new Error('A trading till offered the pilot-only Physical stock counts page.');
+  if (await page.locator('[data-nav="stockSafety"]').count() !== 1) throw new Error('Stock safety review must stay available on a trading till.');
   if (payRequests || pageErrors.length) throw new Error(`Unexpected payment request or browser errors: ${pageErrors.join('; ')}`);
   console.log('PASS: isolated live-mode UI offers cash only and displays tax only when returned; no payment request sent.');
 } catch (error) {

@@ -47,7 +47,11 @@ const sourceLabels = {
 };
 const sourceIssueLabel = code => sourceLabels[code] || code.replaceAll('_', ' ');
 
-export default function StockSafety({ active, user }) {
+export default function StockSafety({ active, user, config = {} }) {
+  // The physical-store SKU matching and count evidence below run only on the
+  // read-only live pilot. On a trading till they are locked server-side, so
+  // they are not offered here; stock is counted in Stock control instead.
+  const pilot = config.liveReadOnly === true;
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -101,8 +105,9 @@ export default function StockSafety({ active, user }) {
         <RefreshCw size={16} className={busy ? 'spin' : ''} />{busy ? 'Checking Woo products…' : 'Refresh stock audit'}
       </button>
     </PageHeading>
-    <Notice tone="warning"><LockKeyhole size={16} /> <strong>Checkout remains locked.</strong> Even an audit with zero findings cannot verify simultaneous website/POS last-unit reservations, Paystack callbacks, pending orders or physical cash. Do not take payment or release goods based on this screen.</Notice>
-    <section className="surface records-surface" aria-label="Cross-channel SKU matching">
+    {pilot ? <Notice tone="warning"><LockKeyhole size={16} /> <strong>Checkout remains locked.</strong> Even an audit with zero findings cannot verify simultaneous website/POS last-unit reservations, Paystack callbacks, pending orders or physical cash. Do not take payment or release goods based on this screen.</Notice>
+      : <Notice><LockKeyhole size={16} /> This review only reads WooCommerce stock records and changes nothing. Checkout keeps its own stock checks. To count shelves and correct stock, use the stocktake in Stock control.</Notice>}
+    {pilot && <section className="surface records-surface" aria-label="Cross-channel SKU matching">
       <div className="section-heading">
         <div>
           <span className="eyebrow">Next step / inventory integration</span>
@@ -145,7 +150,7 @@ export default function StockSafety({ active, user }) {
         {user?.role==='owner'&&<InventoryAcceptancePreparation/>}
         <PhysicalRecountPlan/>
       </>}
-    </section>
+    </section>}
     {error && <Notice tone="error"><AlertTriangle size={16} />{error} Refresh the catalogue and review the WooCommerce connection before using stock figures.</Notice>}
     {busy && <p role="status" className="field-hint">Reading published Woo products and variations. No order or stock write is being sent.</p>}
     {result && !busy && <React.Fragment>
