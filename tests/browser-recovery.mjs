@@ -46,7 +46,19 @@ try {
   const after = await page.evaluate(async () => (await (await fetch('/api/sales', { credentials: 'same-origin' })).json()).sales.map(s => s.id));
   const newIds = after.filter(id => !before.includes(id));
   if (newIds.length !== 1) throw new Error(`Lost-response retry created ${newIds.length} sales, expected 1`);
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // A payment the server could not confirm moves the sale to review: the
+  // dialog must lock instead of inviting staff to record the payment again.
+  await page.route('**/api/sales/*/pay', route => route.fulfill({ status: 502, contentType: 'application/json',
+    body: JSON.stringify({ error: 'Payment confirmation needs reconciliation. Do not collect a second payment or create a new order.', code: 'RECONCILIATION_REQUIRED' }) }));
+  await page.getByRole('button', { name: 'Exact amount' }).click();
+  await page.locator('.payment-confirm input').check();
+  await page.getByRole('button', { name: 'Complete demo sale' }).click();
+  await page.getByText(/This sale now needs review/).waitFor();
+  if (!(await page.getByRole('button', { name: 'Complete demo sale' }).isDisabled())) throw new Error('Payment stayed enabled after an unconfirmed payment.');
+  if (!(await page.locator('.payment-options button').first().isDisabled())) throw new Error('Payment method stayed changeable after an unconfirmed payment.');
+  await page.unroute('**/api/sales/*/pay');
+  console.log('PASS: an unconfirmed payment locks the payment dialog.');
+  await page.getByRole('button', { name: 'Close · review in Sales' }).click();
   await page.evaluate(async id => { await fetch(`/api/sales/${id}/cancel`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }, newIds[0]);
   console.log('PASS: lost prepare response recovered after reload with one sale.');
   await page.route('**/api/catalog*', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Sign in to continue.' }) }));
