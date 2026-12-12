@@ -140,7 +140,7 @@ export default function Wholesale({ catalog, config, user, active, checkoutScope
         notify('This order has already been paid. Check Sales before releasing goods or taking another payment.', 'error');
         onOpenSales(); return;
       }
-      setBuyerName(''); setLines([]); setNote(''); setStep('compose'); setApproved(false);
+      setBuyerName(''); setBuyerPhoneInput(''); setLines([]); setNote(''); setStep('compose'); setApproved(false);
       onPrepared(sale); refresh();
     } catch (err) {
       const uncertain = !err.status || err.status >= 500 || ['RECONCILIATION_REQUIRED', 'SALE_BUSY'].includes(err.code);

@@ -199,7 +199,7 @@ export class ReturnsService {
           audit(this.db, user.id, definite ? 'return.failed' : 'return.refund_unconfirmed', ret.id);
         });
         if (definite) throw new AppError(`WooCommerce did not accept the refund: ${error.wooMessage || error.message} Nothing was refunded or restocked.`, 409, 'REFUND_REJECTED');
-        throw new AppError('WooCommerce did not confirm the refund. Press "Complete return" again: the POS checks the order first, so it never refunds twice.', 502, 'REFUND_UNCONFIRMED');
+        throw new AppError('WooCommerce did not confirm the refund. Press "Finish this return": the POS checks the order first, so it never refunds twice.', 502, 'REFUND_UNCONFIRMED');
       }
     }
     return this.tx(() => {

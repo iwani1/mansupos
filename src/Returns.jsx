@@ -71,6 +71,11 @@ function NewReturn({ canWrite, notify, onDone }) {
   const [reason, setReason] = useState('wrong_size');
   const [note, setNote] = useState('');
   const [key, setKey] = useState(uuid);
+  // Once a return reached WooCommerce (refund unconfirmed, or refunded with
+  // stock still to add), a retry can only finish that same return, so the
+  // choices are locked. A refund WooCommerce rejected changed nothing, so a
+  // corrected return gets a fresh key instead of "This return failed".
+  const [started, setStarted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
@@ -83,7 +88,7 @@ function NewReturn({ canWrite, notify, onDone }) {
     setError(''); setResult(null);
     try {
       const r = await api(`/returns/sale/${encodeURIComponent(saleId)}`);
-      setInfo(r); setRows(Object.fromEntries(r.lines.map(l => [`${l.productId}:${l.variationId}`, { qty: 0, disposition: 'restock' }]))); setKey(uuid()); setReason('wrong_size'); setNote('');
+      setInfo(r); setRows(Object.fromEntries(r.lines.map(l => [`${l.productId}:${l.variationId}`, { qty: 0, disposition: 'restock' }]))); setKey(uuid()); setStarted(false); setReason('wrong_size'); setNote('');
     } catch (e) { notify(e.message, 'error'); }
   }
   const chosen = info ? info.lines.map(l => ({ ...l, ...rows[`${l.productId}:${l.variationId}`] })).filter(l => l.qty > 0) : [];
@@ -99,12 +104,17 @@ function NewReturn({ canWrite, notify, onDone }) {
       const r = await api('/returns', { method: 'POST', body: { key, saleId: info.sale.id, reason, note: note.trim(),
         lines: chosen.map(l => ({ productId: l.productId, variationId: l.variationId, quantity: l.qty, disposition: l.disposition })) } });
       setResult(r);
-      if (r.failures.length) notify('Return refunded, but some items were not put back in stock. Press "Complete return" again to retry.', 'error');
+      if (r.failures.length) setStarted(true);
+      if (r.failures.length) notify('Return refunded, but some items were not put back in stock. Press "Finish this return" to retry.', 'error');
       else notify(`${r.return.number} done: ${money(r.return.refundTotal)} refunded.`);
       if (r.return.status === 'cash_review') notify(r.return.error, 'error');
       onDone();
       if (!r.failures.length) { setInfo(null); setQuery(''); }
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      setError(e.message);
+      if (e.code === 'REFUND_UNCONFIRMED') setStarted(true);
+      if (['REFUND_REJECTED', 'RETURN_FAILED'].includes(e.code)) { setKey(uuid()); setStarted(false); }
+    }
     finally { setBusy(false); }
   }
   if (!info) return <section className="surface records-surface">
@@ -122,27 +132,28 @@ function NewReturn({ canWrite, notify, onDone }) {
     <div className="section-heading"><div><h2>Return from {info.sale.number}</h2><p>{dateTime(info.sale.paidAt)} · {info.sale.cashierName} · paid {money(info.sale.total)} by {info.sale.paymentMethod}{info.sale.refunded ? ` · ${money(info.sale.refunded)} already refunded` : ''}</p></div>
       <button className="button secondary" onClick={() => setInfo(null)} disabled={busy}>Choose another sale</button></div>
     <div className="form-stack" style={{ padding: '0 16px 16px' }}>
-      {result?.failures?.length > 0 && <Notice tone="warning">Refunded, but not yet back in stock: {result.failures.map(f => `${label(f)} — ${f.error}`).join('; ')}. Press <strong>Complete return</strong> again to retry only those items.</Notice>}
+      {started && <Notice>This return has reached WooCommerce, so its items and quantities are locked. Press <strong>Finish this return</strong> to complete it; it never refunds twice.</Notice>}
+      {result?.failures?.length > 0 && <Notice tone="warning">Refunded, but not yet back in stock: {result.failures.map(f => `${label(f)} — ${f.error}`).join('; ')}. Press <strong>Finish this return</strong> to retry only those items.</Notice>}
       <div className="table-scroll" role="region" aria-label="Items to return" tabIndex={0}><table className="pe-table"><thead><tr><th>Item</th><th className="right">Sold</th><th className="right">Can return</th><th>Return</th><th>What happens to it</th><th className="right">Refund</th></tr></thead><tbody>
         {info.lines.map(l => { const k = `${l.productId}:${l.variationId}`; const row = rows[k]; return <tr key={k} className={l.returnable ? '' : 'off'}>
           <td><strong>{l.name}</strong><small>{l.label}{l.sku ? ` · ${l.sku}` : ''} · {money(l.unitRefund)} each</small></td>
           <td className="right tabular">{l.sold}</td><td className="right tabular">{l.returnable}</td>
-          <td><select className="select po-num" aria-label={`Quantity to return for ${label(l)}`} value={row.qty} disabled={!l.returnable || busy} onChange={e => setRows(r => ({ ...r, [k]: { ...r[k], qty: Number(e.target.value) } }))}>
+          <td><select className="select po-num" aria-label={`Quantity to return for ${label(l)}`} value={row.qty} disabled={!l.returnable || busy || started} onChange={e => setRows(r => ({ ...r, [k]: { ...r[k], qty: Number(e.target.value) } }))}>
             {Array.from({ length: l.returnable + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}</select></td>
-          <td><select className="select" aria-label={`What happens to ${label(l)}`} value={row.disposition} disabled={!row.qty || busy} onChange={e => setRows(r => ({ ...r, [k]: { ...r[k], disposition: e.target.value } }))}>
+          <td><select className="select" aria-label={`What happens to ${label(l)}`} value={row.disposition} disabled={!row.qty || busy || started} onChange={e => setRows(r => ({ ...r, [k]: { ...r[k], disposition: e.target.value } }))}>
             {DISPOSITIONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>{row.qty > 0 && <small>{DISPOSITIONS.find(d => d[0] === row.disposition)[2]}</small>}</td>
           <td className="right tabular">{row.qty ? money(lineRefund(l, row.qty)) : ''}</td>
         </tr>; })}
       </tbody></table></div>
       <div className="po-grid">
-        <label>Reason<select className="select" value={reason} onChange={e => setReason(e.target.value)} disabled={busy}>{REASONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-        <label>Note {reason === 'other' ? '(required)' : '(optional)'}<input className="input" maxLength={200} value={note} onChange={e => setNote(e.target.value)} disabled={busy} /></label>
+        <label>Reason<select className="select" value={reason} onChange={e => setReason(e.target.value)} disabled={busy || started}>{REASONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
+        <label>Note {reason === 'other' ? '(required)' : '(optional)'}<input className="input" maxLength={200} value={note} onChange={e => setNote(e.target.value)} disabled={busy || started} /></label>
       </div>
       {noShift && <Notice tone="warning">Open your shift first: the cash is paid from your drawer.</Notice>}
       {drawerShort && <Notice tone="warning">Your drawer should hold {money(info.drawerCash)}, less than this refund. Record a Cash in first, or use the owner's float.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="po-actions"><span className="pe-summary">{chosen.length ? `${chosen.reduce((n, l) => n + l.qty, 0)} item(s) · refund ${money(total)}${cash ? ' cash' : ''}` : 'Choose how many of each item come back'}</span>
-        <button className="button primary" onClick={submit} disabled={!canWrite || busy || !chosen.length || (reason === 'other' && note.trim().length < 3)}>{busy ? 'Processing…' : 'Complete return'}</button></div>
+        <button className="button primary" onClick={submit} disabled={!canWrite || busy || !chosen.length || (reason === 'other' && note.trim().length < 3)}>{busy ? 'Processing…' : started ? 'Finish this return' : 'Complete return'}</button></div>
     </div>
   </section>;
 }
