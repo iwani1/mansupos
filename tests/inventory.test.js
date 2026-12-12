@@ -360,3 +360,28 @@ test('a slow reload of an older saved copy keeps selling open, up to an hour, un
   release();
   await catalog.refreshing;
 });
+
+test('the catalogue reload requests every WooCommerce field the till reads, and only those', async () => {
+  const { mapProduct, mapVariation, fetchLiveCatalog, CATALOG_PRODUCT_FIELDS, CATALOG_VARIATION_FIELDS } = await import('../server/woocommerce.js');
+  const tracked = (raw, seen) => new Proxy(raw, { get(target, key) { if (typeof key === 'string') seen.add(key); return target[key]; } });
+  const productKeys = new Set(), variationKeys = new Set();
+  for (const manage of [true, false, null]) {
+    const parent = { id: 5, name: 'Dress', type: 'variable', sku: 'D', price: '380.00', images: [{ src: 'https://x/a.jpg' }], categories: [{ name: 'Dresses' }],
+      permalink: 'https://x/d', manage_stock: manage, stock_quantity: 4, stock_status: 'instock', backorders: 'no', backorders_allowed: false, purchasable: true, sold_individually: false };
+    const p = tracked(parent, productKeys);
+    mapProduct(p);
+    for (const vManage of [true, false, 'parent', null]) {
+      mapVariation(tracked({ id: 9, sku: 'D-2XL', attributes: [{ name: 'size', option: '2XL' }], price: '380.00', image: { src: 'https://x/b.jpg' },
+        manage_stock: vManage, stock_quantity: 1, stock_status: 'instock', backorders: '', purchasable: true }, variationKeys), p);
+    }
+  }
+  const asked = list => new Set(list.split(','));
+  for (const key of productKeys) assert.ok(asked(CATALOG_PRODUCT_FIELDS).has(key), `product field ${key} must be requested`);
+  for (const key of variationKeys) assert.ok(asked(CATALOG_VARIATION_FIELDS).has(key), `variation field ${key} must be requested`);
+  const calls = [];
+  await fetchLiveCatalog({
+    async products(page, fields) { calls.push(['products', fields]); return { data: [{ id: 5, type: 'variable', name: 'Dress', price: '1' }], pages: 1 }; },
+    async variations(id, page, fields) { calls.push(['variations', fields]); return { data: [], pages: 1 }; },
+  });
+  assert.deepEqual(calls, [['products', CATALOG_PRODUCT_FIELDS], ['variations', CATALOG_VARIATION_FIELDS]]);
+});
