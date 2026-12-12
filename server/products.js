@@ -307,6 +307,9 @@ export class ProductService {
   // ---------- edit ----------
   async editable(productId) {
     if (this.demo) return this.demoEditable(productId);
+    return (await this.loadEditable(productId)).view;
+  }
+  async loadEditable(productId) {
     const raw = await this.api.product(productId);
     if (Number(raw?.id) !== productId || raw.status === 'trash' || !['simple', 'variable'].includes(raw.type)) throw new AppError('This product cannot be edited here.', 404);
     const variations = [];
@@ -318,7 +321,7 @@ export class ProductService {
       }
     }
     const attributes = (raw.attributes || []).filter(a => a.variation).map(a => ({ name: a.name, options: a.options || [] }));
-    return {
+    const view = {
       id: raw.id, status: raw.status, permalink: raw.permalink || '', modified: raw.date_modified_gmt || raw.date_modified || '',
       name: plain(raw.name), description: plain(raw.description), categoryIds: (raw.categories || []).map(c => c.id),
       images: (raw.images || []).map(i => ({ id: i.id, src: i.src })), sku: raw.sku || '',
@@ -332,6 +335,7 @@ export class ProductService {
         imageId: v.image?.id || null, enabled: v.status !== 'private',
       })),
     };
+    return { view, raw };
   }
   update(user, productId, input) {
     this.requireWrites();
@@ -342,7 +346,7 @@ export class ProductService {
       const extra = await this.ensureCategory(input.newCategory);
       if (extra && !categoryIds.includes(extra)) categoryIds.push(extra);
       if (this.demo) return this.demoUpdate(user, productId, input, categoryIds);
-      const current = await this.editable(productId);
+      const { view: current, raw } = await this.loadEditable(productId);
       if (input.expectedModified && current.modified && input.expectedModified !== current.modified) {
         throw new AppError('Someone changed this product on the website since you opened it. Close and open it again to see the latest version.', 409, 'PRODUCT_CHANGED');
       }
@@ -353,11 +357,19 @@ export class ProductService {
       const kept = new Set(input.variations.filter(v => v.id).map(v => v.id));
       const hidden = current.variations.filter(v => !kept.has(v.id) && v.enabled).map(v => ({ ...v, enabled: false }));
       const attributes = input.hasOptions ? await this.wooAttributes(input.attributes) : [];
+      // The editor shows the description as plain text. Rewriting it when it
+      // was not changed would strip the website's formatting (bold, lists,
+      // links), so it is sent only when the user changed it.
+      const descriptionChanged = input.description.trim() !== current.description.trim();
+      // Sending attributes replaces the whole list. Keep the ones the editor
+      // does not show (e.g. Material or Brand used by website filters).
+      const otherAttributes = (raw.attributes || []).filter(a => !a.variation)
+        .map(a => ({ ...(a.id ? { id: a.id } : { name: a.name }), options: a.options || [], visible: a.visible !== false, variation: false, ...(a.position != null ? { position: a.position } : {}) }));
       try {
         await this.api.updateProduct(productId, {
-          name: input.name, description: paragraphs(input.description), categories: categoryIds.map(id => ({ id })),
+          name: input.name, ...(descriptionChanged ? { description: paragraphs(input.description) } : {}), categories: categoryIds.map(id => ({ id })),
           images: input.images.map(i => ({ id: i.id })), sku: input.sku,
-          ...(input.hasOptions ? { attributes: attributes.map(a => a.product) } : { regular_price: decimal(input.regularPrice), sale_price: decimal(input.salePrice) }),
+          ...(input.hasOptions ? { attributes: [...attributes.map(a => a.product), ...otherAttributes] } : { regular_price: decimal(input.regularPrice), sale_price: decimal(input.salePrice) }),
         });
       } catch (error) { throw this.wooError(error, 'The website did not confirm the product change. Reopen it to check.'); }
       const warnings = [];

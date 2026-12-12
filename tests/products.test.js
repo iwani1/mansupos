@@ -256,3 +256,27 @@ test('options that inherit the parent SKU open empty and can be given their own 
   assert.deepEqual(h.api.state.calls.filter(c => c[0] === 'batch').at(-1)[2].update.map(u => u.sku), ['LYSA-M', 'LYSA-S', 'LYSA-L']);
   assert.equal(h.api.state.calls.filter(c => c[0] === 'update').at(-1)[2].sku, 'LYSA');
 });
+
+test('an edit keeps the website description formatting and attributes the editor does not show', async t => {
+  const h = await harness(t);
+  const id = 7100;
+  const rich = '<p><strong>Hand-woven</strong> kente.</p>\n<ul><li>100% cotton</li></ul>';
+  h.api.state.products.set(id, { name: 'Kente Wrap', type: 'variable', status: 'publish', sku: 'KENTE', description: rich, categories: [], images: [],
+    attributes: [{ id: 1, name: 'Size', variation: true, visible: true, options: ['S', 'M'] },
+      { id: 0, name: 'Material', variation: false, visible: true, options: ['Cotton'] }], date_modified_gmt: '2026-11-17T05:00:00' });
+  h.api.state.variations.set(id, ['S', 'M'].map((size, i) => ({ id: 7101 + i, parent_id: id, sku: `KENTE-${size}`, regular_price: '300', sale_price: '',
+    price: '300', status: 'publish', stock_quantity: 2, manage_stock: true, attributes: [{ id: 1, name: 'Size', option: size }] })));
+  const p = (await h.request(`/products/${id}/edit`, { token: h.token })).data.product;
+  const body = { key: randomUUID(), name: 'Kente Wrap Dress', description: p.description, categoryIds: [], newCategory: '', images: [], sku: 'KENTE',
+    regularPrice: '', salePrice: '', stock: 0, hasOptions: true, expectedModified: p.modified, attributes: p.attributes, variations: p.variations };
+  const saved = await h.request(`/products/${id}`, { method: 'PUT', token: h.token, body });
+  assert.equal(saved.status, 200, JSON.stringify(saved.data));
+  const sent = h.api.state.calls.filter(c => c[0] === 'update').at(-1)[2];
+  assert.equal('description' in sent, false, 'an unchanged description is not rewritten as plain text');
+  assert.equal(h.api.state.products.get(id).description, rich);
+  assert.ok(sent.attributes.some(a => a.name === 'Material' && a.variation === false && a.options[0] === 'Cotton'), 'a non-option attribute is kept');
+  // A description the user did change is saved.
+  const again = (await h.request(`/products/${id}/edit`, { token: h.token })).data.product;
+  await h.request(`/products/${id}`, { method: 'PUT', token: h.token, body: { ...body, key: randomUUID(), expectedModified: again.modified, description: 'New text.' } });
+  assert.equal(h.api.state.calls.filter(c => c[0] === 'update').at(-1)[2].description, '<p>New text.</p>');
+});
