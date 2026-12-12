@@ -327,3 +327,36 @@ test('an idle till keeps its catalogue warm, and a failed refresh reports its re
   assert.match(shown.failureReason, /could not be reached/);
   assert.equal(warnings.at(-1).msg, 'catalog.refresh_failed');
 });
+
+test('a slow reload of an older saved copy keeps selling open, up to an hour, unless the last reload failed', async t => {
+  const { Catalog } = await import('../server/catalog.js');
+  const { openDatabase } = await import('../server/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mansu-behind-catalog-'));
+  const config = readConfig({ ...tradingEnv, NODE_ENV: 'test', POS_PUBLIC_ORIGIN: '', POS_DATA_DIR: dir });
+  const db = openDatabase(config);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let release;
+  const api = {
+    async products() { await new Promise(r => { release = r; }); return { data: [{ id: 1, name: 'Tee', type: 'simple', sku: 'T', price: '10.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }], pages: 1, total: 1 }; },
+    async variations() { return { data: [], pages: 1 }; },
+  };
+  const catalog = new Catalog(db, api, config, { info() {}, warn() {} });
+  const saved = { products: [{ id: 1, name: 'Tee', type: 'simple', price: 1000, stock: 3, variations: [] }], source: 'woocommerce', complete: true, isDemo: false, stale: false };
+  const minutesOld = m => new Date(Date.now() - m * 60000).toISOString();
+  catalog.cache = { ...saved, fetchedAt: minutesOld(20) };
+  let shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.refreshing, true);
+  assert.equal(shown.behind, true);
+  assert.equal(shown.stale, false, 'a 20-minute-old copy still being reloaded does not block checkout');
+  assert.equal(shown.error, undefined);
+  catalog.cache = { ...saved, fetchedAt: minutesOld(70) };
+  shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.stale, true, 'past an hour the copy is not current');
+  assert.match(shown.error, /out of date/);
+  catalog.cache = { ...saved, fetchedAt: minutesOld(20) };
+  catalog.lastError = new Error('The store could not be reached.');
+  shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.stale, true, 'after a failed reload an older copy stays blocked');
+  release();
+  await catalog.refreshing;
+});

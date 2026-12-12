@@ -81,7 +81,7 @@ export function WorkspaceHeader({ currentNav, onOpenMenu, open, onSearch, onComm
   const review = sales.filter(sale => ['needs_reconciliation', 'creating'].includes(sale.status)).length;
   // Same rule as the header badge: a reload still running after a quiet spell
   // is not a problem, so it is not an alert either.
-  const catalogueUpdating = Boolean(catalog?.stale && catalog?.refreshing && !catalog?.refreshFailed);
+  const catalogueUpdating = Boolean((catalog?.stale || catalog?.behind) && catalog?.refreshing && !catalog?.refreshFailed);
   const catalogueIssue = !catalogueUpdating && Boolean(catalog?.stale || catalog?.error || (config.mode !== 'demo' && catalog?.complete === false));
   const alertCount = review + Number(catalogueIssue);
   const initials = initialsOf(user.name);

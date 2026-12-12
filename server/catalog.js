@@ -7,6 +7,11 @@ import { AppError, RemoteError } from './errors.js';
 const FRESH_MS = 30000;
 const STALE_MS = 15 * 60000;
 export const WARM_MS = 5 * 60000;
+// A full reload of a large store can itself take 10+ minutes, so the saved
+// copy can pass STALE_MS while the next reload is still running. Checkout
+// re-reads every line from WooCommerce, so selling continues from a copy
+// that is "behind" but still being updated, up to this limit.
+const MAX_BEHIND_MS = 60 * 60000;
 const age = cache => { const t = new Date(cache?.fetchedAt).getTime(); return Number.isFinite(t) ? Date.now() - t : Infinity; };
 
 export class Catalog {
@@ -35,8 +40,10 @@ export class Catalog {
   refresh() {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
+      const started = Date.now();
       try {
         const result = await fetchLiveCatalog(this.api);
+        this.logger?.info?.({ msg: 'catalog.refresh_done', ms: Date.now() - started, products: result.products.length });
         this.cache = { ...result, isDemo: false, stale: false };
         this.lastError = null;
         this.db.prepare('INSERT INTO catalog_cache(id,payload,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').run(JSON.stringify(this.cache), result.fetchedAt);
@@ -75,9 +82,12 @@ export class Catalog {
     const done = await Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
     if (done) return done;
     if (!this.cache) throw new RemoteError('The WooCommerce catalogue is still loading (large store). Wait a minute, then try again.', 503);
-    const old = age(this.cache) > STALE_MS;
-    return { ...this.cache, expired: undefined, refreshing: true, stale: old,
-      ...(old ? { error: 'The saved catalogue is more than 15 minutes old and an update from WooCommerce is still loading. Wait a minute, then refresh.' } : {}) };
+    const behind = age(this.cache) > STALE_MS;
+    // Behind but still updating is not a fault. Only a copy past the limit,
+    // or one whose last reload failed, is shown as not current.
+    const old = behind && (age(this.cache) > MAX_BEHIND_MS || Boolean(this.lastError));
+    return { ...this.cache, expired: undefined, refreshing: true, behind, stale: old,
+      ...(old ? { error: 'The saved catalogue is out of date and an update from WooCommerce is still loading. Wait a minute, then refresh.' } : {}) };
   }
   async lines(items) {
     const catalog = this.config.mode === 'demo' ? { products: this.demo() } : await this.get();

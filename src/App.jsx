@@ -202,7 +202,7 @@ export default function App() {
   // A large store can take a while to reload after a quiet spell. While the
   // server says that reload is still running and nothing has failed, show it
   // as "Updating", not as a connection problem.
-  const catalogUpdating=!isDemo&&!catalogError&&Boolean(catalog?.stale&&catalog?.refreshing)&&!catalog?.refreshFailed;
+  const catalogUpdating=!isDemo&&!catalogError&&Boolean((catalog?.stale||catalog?.behind)&&catalog?.refreshing)&&!catalog?.refreshFailed;
   const badgeTone=page==='instore'?'amber':isDemo?'amber':catalogUpdating?'amber':catalogError||catalog?.stale||catalog?.error||catalogueIncomplete?'red':!catalog||!config.configured||!config.writesEnabled?'amber':'green';
   const badgeLabel=page==='instore'?config.inStoreCashEnabled?'In-store cash only':'In-store locked'
     :isDemo?'Demo mode':config.liveReadOnly?'No checkout':catalogError?'Connection review':!catalog?'Loading catalogue'
