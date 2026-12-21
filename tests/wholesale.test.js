@@ -12,7 +12,7 @@ import { RemoteError } from '../server/errors.js';
 
 const decimal = cents => (cents / 100).toFixed(2);
 function fakeWoo(options = {}) {
-  const state = { orders: [], creates: 0, reprices: 0, payments: 0, stock: 10, loseReprice: false, losePayment: false, exemptDress: false };
+  const state = { orders: [], creates: 0, reprices: 0, payments: 0, stock: 10, loseReprice: false, failReprice: false, losePayment: false, exemptDress: false };
   const product = { id: 10, name: 'Wholesale dress', type: 'variable', sku: 'WHOLESALE', price: '100.00', images: [], categories: [], status: 'publish', purchasable: true, manage_stock: false, stock_status: 'instock', backorders: 'no' };
   const variation = { id: 11, sku: 'WHOLESALE-M', price: '100.00', attributes: [{ name: 'Size', option: 'M' }], manage_stock: true, stock_quantity: state.stock, stock_status: 'instock', backorders: 'no', purchasable: true };
   const simple = { id: 20, name: 'Wholesale accessory', type: 'simple', sku: 'ACCESSORY', price: '60.00', images: [], categories: [], status: 'publish', purchasable: true, manage_stock: true, stock_quantity: state.stock, stock_status: 'instock', backorders: 'no', tax_status: 'none' };
@@ -41,6 +41,7 @@ function fakeWoo(options = {}) {
       const order = state.orders.find(item => item.id === id);
       if (!order) throw new Error('Unexpected Woo order ID');
       if (body.line_items) {
+        if (state.failReprice) { state.failReprice = false; throw new RemoteError('Woo was unreachable before repricing', 502, true); }
         state.reprices++;
         for (const update of body.line_items) {
           const line = order.lines.find(item => item.id === update.id);
@@ -314,6 +315,38 @@ test('lost unnamed repricing response reconciles the same Woo order instead of c
   assert.equal(retry.data.sale.total, 9200);
   assert.equal(h.api.state.creates, 1);
   assert.equal(h.api.state.reprices, 1);
+});
+
+test('a reprice that never reached Woo is finished by Reconcile on the same unpaid order', async t => {
+  const h = await harness(t, 'staging', { env: { POS_STAGING_WHOLESALE_APPROVED: 'true' } });
+  h.api.state.failReprice = true;
+  const interrupted = await prepare(h, wholesale(h));
+  assert.equal(interrupted.status, 502);
+  assert.equal(h.api.state.reprices, 0);
+  assert.equal(h.api.state.orders[0].lines[0].net, 10000, 'Woo still holds the catalogue price');
+  const { id } = h.db.prepare("SELECT id FROM sales WHERE sale_type='trade'").get();
+  assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
+  const resolved = await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token, body: {} });
+  assert.equal(resolved.status, 200, JSON.stringify(resolved.data));
+  assert.equal(resolved.data.sale.status, 'awaiting_payment');
+  assert.equal(resolved.data.sale.total, 9200);
+  assert.equal(h.api.state.creates, 1);
+  assert.equal(h.api.state.reprices, 1);
+  const paid = await h.request(`/sales/${id}/pay`, { method: 'POST', token: h.token, body: { method: 'cash', tendered: 9200, confirmed: true } });
+  assert.equal(paid.status, 200, JSON.stringify(paid.data));
+  assert.equal(paid.data.sale.status, 'paid');
+});
+
+test('Reconcile does not reprice a wholesale order that Woo shows as paid', async t => {
+  const h = await harness(t, 'staging', { env: { POS_STAGING_WHOLESALE_APPROVED: 'true' } });
+  h.api.state.failReprice = true;
+  await prepare(h, wholesale(h));
+  h.api.state.orders[0].status = 'processing';
+  h.api.state.orders[0].date_paid_gmt = new Date().toISOString();
+  const { id } = h.db.prepare("SELECT id FROM sales WHERE sale_type='trade'").get();
+  await h.request(`/sales/${id}/reconcile`, { method: 'POST', token: h.token, body: {} });
+  assert.equal(h.api.state.reprices, 0);
+  assert.equal(h.db.prepare('SELECT status FROM sales WHERE id=?').get(id).status, 'needs_reconciliation');
 });
 
 test('buyer directory is manager-only and the approving account is snapshotted on the Woo order and audit record', async t => {

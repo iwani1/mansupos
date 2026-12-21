@@ -274,6 +274,16 @@ export class SalesService {
   markReconcileAttempt(id, ok = false) {
     this.db.prepare(`UPDATE sales SET last_reconciled_at=?, reconcile_attempts=${ok ? '0' : 'COALESCE(reconcile_attempts,0)+1'} WHERE id=?`).run(now(), id);
   }
+  // Only an unverified quote whose Woo order is still unpaid and pending, with
+  // the approved lines and price notes intact, may be repriced on reconcile.
+  // A quote already verified once and then changed stays in owner review.
+  shouldRetryWholesaleReprice(row, order) {
+    if (row.sale_type !== 'trade' || row.trade_verified_json || isSettled(row.status)) return false;
+    if (!this.config.writesEnabled || !this.config.wholesaleWritesEnabled) return false;
+    if (Number(order.id) !== Number(row.woo_order_id) || order.status !== 'pending' || remotePaid(order) || remotePaidAt(order)) return false;
+    if (order.currency !== this.config.currency) return false;
+    return !wholesaleLayout(row, order).problem && Boolean(wholesaleOrderProblem(row, order));
+  }
   async repriceWholesaleOrder(row, created) {
     let order = created;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -929,8 +939,15 @@ export class SalesService {
       if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot inspect Woo orders or change sale records.', 403, 'CHECKOUT_LOCKED');
       let checked = false;
       try {
-        const order = row.woo_order_id ? await this.api.order(row.woo_order_id) : await this.api.findOrderByKey(row.idempotency_key, row.created_at);
+        let order = row.woo_order_id ? await this.api.order(row.woo_order_id) : await this.api.findOrderByKey(row.idempotency_key, row.created_at);
         if (!order) throw new AppError('No matching order found in the bounded search. Do not retry checkout until an owner has independently verified WooCommerce.', 409, 'RECONCILIATION_REQUIRED');
+        if (this.shouldRetryWholesaleReprice(row, order)) {
+          // Checkout stopped between creating the order at catalogue prices
+          // and repricing it. Finish that same step now instead of leaving the
+          // sale in review: the lines, quantities and price notes still match
+          // the approved quote, and Woo shows the order unpaid and pending.
+          order = await this.repriceWholesaleOrder(row, order);
+        }
         const saved = saleView(this.saveRemote(row, order, user.id));
         if ((!isSettled(row.status) && isSettled(saved.status)) || user.id !== 'system') localTransaction(this.db, () => {
           if (!isSettled(row.status) && isSettled(saved.status)) {
