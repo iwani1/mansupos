@@ -82,7 +82,7 @@ test('read-only Woo catalogue picks up names, website retail prices, stock and n
   products = [{ ...products[0], name: 'Shop dress updated in Woo', price: '105.50', stock_quantity: 2 },
     { id: 701, name: 'New shop top', type: 'simple', sku: 'TOP-701', status: 'publish',
       price: '75.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }];
-  catalog.cache.fetchedAt = new Date(Date.now() - 60_000).toISOString();
+  catalog.cache.fetchedAt = new Date(Date.now() - 6 * 60_000).toISOString();
   const refreshed = await catalog.get();
   assert.equal(refreshed.products.length, 2);
   assert.deepEqual(refreshed.products.map(item => [item.name, item.price, item.stock]), [

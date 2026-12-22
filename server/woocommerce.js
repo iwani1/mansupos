@@ -218,7 +218,9 @@ async function pooled(items, limit, work) {
 // A large store (1,500+ products) needs one variations request per variable
 // product. Fetch pages and variations a few at a time so a full catalogue
 // load takes seconds-to-minutes instead of many minutes, without flooding Woo.
-export async function fetchLiveCatalog(api, { maxPages = 100, concurrency = 8 } = {}) {
+// Kept low: 8 at a time pinned 8 PHP workers on shared hosting and the host
+// treated it as a DDoS (2026-12-22).
+export async function fetchLiveCatalog(api, { maxPages = 100, concurrency = 3 } = {}) {
   let unsupported = 0;
   let complete = true;
   const first = await api.products(1, CATALOG_PRODUCT_FIELDS);

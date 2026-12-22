@@ -4,7 +4,15 @@ import { AppError, RemoteError } from './errors.js';
 
 // How long a loaded catalogue is used without asking Woo again, and when an
 // older copy must be shown as "not current" (which blocks checkout in the UI).
-const FRESH_MS = 30000;
+// A full reload of the shop is hundreds of WooCommerce requests; reloading it
+// every 30 seconds made the shop's host flag the traffic as a DDoS
+// (2026-12-22). Checkout re-reads every line from WooCommerce, so a catalogue
+// a few minutes old never sells against wrong stock.
+const FRESH_MS = 5 * 60000;
+// A till's forced reload (Refresh button, reconnect; force === 'till') is
+// skipped when the saved copy is younger than this, so repeated taps cannot
+// flood the shop either. Owner audit reads (force === true) always reload.
+const FORCE_MIN_MS = 60000;
 const STALE_MS = 15 * 60000;
 export const WARM_MS = 5 * 60000;
 // A full reload of a large store can itself take 10+ minutes, so the saved
@@ -70,7 +78,7 @@ export class Catalog {
       if (cached) return { ...JSON.parse(cached.payload), stale: true, error: 'Credentials missing; showing the last saved catalogue. Checkout is disabled.' };
       return { products: [], source: 'woocommerce', fetchedAt: null, complete: false, error: 'Configure WooCommerce API credentials on the server to load the catalogue.' };
     }
-    if (!force && this.cache && !this.cache.stale && !this.cache.expired && age(this.cache) < FRESH_MS) return this.cache;
+    if (this.cache && !this.cache.stale && !this.cache.expired && age(this.cache) < (!force ? FRESH_MS : force === 'till' ? FORCE_MIN_MS : 0)) return this.cache;
     const pending = this.refresh();
     if (maxWaitMs == null) return pending;
     pending.catch(() => {}); // A background failure is reported on the next request.
