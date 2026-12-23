@@ -70,8 +70,9 @@ export function readConfig(env = process.env) {
   }
   // Owner-chosen first release (2026-11-16): cash-only RETAIL orders written
   // straight to WooCommerce, without the reservation bridge. It is a distinct,
-  // explicit switch and refuses to combine with MoMo/card, the bridge,
-  // offline tills or the retired POS-only stock pool. Owner decision
+  // explicit switch and refuses to combine with the bridge, offline tills or
+  // the retired POS-only stock pool. Owner decision (2026-12-05): live may
+  // also RECORD MoMo, bank transfer and card collected outside the POS. Owner decision
   // (2026-12-02): it MAY also carry cash Wholesale, but only with its own
   // POS_LIVE_WHOLESALE_APPROVED flag and a distinct acceptance reference. A REST-created
   // order still does not atomically reserve Woo stock, so SalesService also
@@ -277,12 +278,15 @@ export function readConfig(env = process.env) {
     maxStaff: tenantId && /^\d{1,4}$/.test(env.POS_MAX_STAFF || '') ? Number(env.POS_MAX_STAFF) : null,
     businessName,
     businessAddress: env.POS_BUSINESS_ADDRESS || '', businessPhone: env.POS_BUSINESS_PHONE || '', businessTaxId: env.POS_BUSINESS_TAX_ID || '',
+    businessEmail: (env.POS_BUSINESS_EMAIL || '').trim(),
     receiptFooter: env.POS_RECEIPT_FOOTER || `Thank you for shopping with ${businessName}.`,
     receiptWidth: ['58', '80', 'a4'].includes(env.POS_RECEIPT_WIDTH) ? env.POS_RECEIPT_WIDTH : '80',
     orderStatus: env.POS_ORDER_STATUS === 'processing' ? 'processing' : 'completed',
-    // First live rollout is cash-only. This is enforced on the server; a
-    // changed browser or copied env flag cannot record MoMo/card as paid.
-    paymentMethods: mode === 'live' || onlineBridgeLocalTest ? ['cash'] : ['cash', 'momo', 'card'],
+    // Cash, MoMo, bank transfer and card (owner decision, 5 Dec 2026). Every
+    // method only RECORDS a payment collected outside the POS; the server
+    // refuses any method not in this list. The local bridge fixture stays
+    // cash-only.
+    paymentMethods: onlineBridgeLocalTest ? ['cash'] : ['cash', 'momo', 'bank', 'card'],
     currency: 'GHS', lowStockThreshold,
     requireShift: env.POS_REQUIRE_SHIFT ? env.POS_REQUIRE_SHIFT === 'true' : mode !== 'demo',
     sessionIdleMinutes, reconcileIntervalSeconds,
@@ -319,5 +323,6 @@ export function publicConfig(config) {
     paymentMethods: config.paymentMethods, requireShift: config.requireShift, version: APP_VERSION,
     businessName: config.businessName, businessAddress: config.businessAddress,
     businessPhone: config.businessPhone, businessTaxId: config.businessTaxId,
+    businessEmail: config.businessEmail,
   };
 }

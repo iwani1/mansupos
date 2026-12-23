@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { AppError, now } from './errors.js';
-import { audit, saleView } from './db.js';
+import { audit, saleView, SCHEMA_VERSION } from './db.js';
 import { ledgerInfo, serviceIdentity } from './ledger-identity.js';
 import { validateAvailability } from './catalog.js';
 import { normalizeItems } from './sale-inputs.js';
@@ -26,8 +26,8 @@ export class OnlineSalesService {
     this.locks = new Set();
     const identity = ledgerInfo(db);
     if (identity.service !== serviceIdentity(config) || identity.service !== config.bridgeService ||
-        !identity.ledgerId || identity.version !== 9) {
-      throw new Error('The Woo bridge requires its own bound v9 ledger; pilot and trading databases must stay separate.');
+        !identity.ledgerId || identity.version !== SCHEMA_VERSION) {
+      throw new Error('The Woo bridge requires its own bound, fully migrated ledger (v9 or later); pilot and trading databases must stay separate.');
     }
     this.ledgerId = identity.ledgerId;
   }

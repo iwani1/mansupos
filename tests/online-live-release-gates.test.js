@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
 import { ledgerInfo } from '../server/ledger-identity.js';
+import { SCHEMA_VERSION } from '../server/db.js';
 import { saleEvent } from '../server/sale-events.js';
 import { readConfig, publicConfig, shouldRunReconcileTimer } from '../server/config.js';
 import { WooCommerce } from '../server/woocommerce.js';
@@ -52,7 +53,7 @@ test('separate release acceptance binds the future live profile to trading, cash
   assert.equal(config.bridgeUrl, LIVE_STORE);
   assert.equal(config.bridgeSiteId, SITE_ID);
   assert.equal(config.wholesaleWritesEnabled, false);
-  assert.deepEqual(config.paymentMethods, ['cash']);
+  assert.deepEqual(config.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.equal(shouldRunReconcileTimer(config), false, 'legacy Woo order sweep stays off');
   assert.equal(publicConfig(config).onlineBridgeEnabled, true);
   assert.equal(publicConfig(config).onlineBridgeLiveEnabled, true);
@@ -226,7 +227,7 @@ test('synthetic live-profile server diagnostics refuse missing or mismatched bri
   });
   assert.equal(config.onlineBridgeEnabled, true);
   const identity = ledgerInfo(db);
-  assert.equal(identity.version, 9);
+  assert.equal(identity.version, SCHEMA_VERSION);
   assert.equal(identity.service, 'live-trading');
   assert.ok(identity.ledgerId);
   const base = `http://127.0.0.1:${server.address().port}/api`;

@@ -12,7 +12,7 @@ try {
     data.config = {
       ...data.config, mode: 'live', liveReadOnly: false, configured: true,
       writesEnabled: true, wholesaleWritesEnabled: false, requireShift: false,
-      paymentMethods: ['cash'], storeUrl: 'https://mansutrendzgh.com',
+      paymentMethods: ['cash', 'momo', 'bank', 'card'], storeUrl: 'https://mansutrendzgh.com',
     };
     await route.fulfill({ response, json: data });
   });
@@ -36,18 +36,21 @@ try {
   await page.getByRole('button', { name: /Prepare order GH/ }).click();
   const modal = page.getByRole('dialog', { name: 'Complete payment' });
   await modal.waitFor();
-  if (await modal.getByRole('button', { name: 'Cash', exact: true }).count() !== 1 ||
-      await modal.getByRole('button', { name: 'MoMo', exact: true }).count() ||
-      await modal.getByRole('button', { name: 'Card', exact: true }).count()) {
-    throw new Error('Live payment UI must offer cash only.');
+  // Owner decision (5 Dec 2026): live records cash, MoMo, bank transfer and card.
+  for (const name of ['Cash', 'MoMo', 'Bank transfer', 'Card']) {
+    if (await modal.getByRole('button', { name, exact: true }).count() !== 1) throw new Error(`Live payment UI must offer ${name}.`);
   }
-  await modal.getByText(/Live POS sales are cash-only/).waitFor();
+  if (await modal.getByRole('button', { name: 'Cash', exact: true }).getAttribute('aria-pressed') !== 'true') throw new Error('Cash must be preselected.');
   if (await modal.locator('.amount-due small').count()) throw new Error('Zero-tax order displayed a tax claim.');
   await modal.getByRole('button', { name: 'Leave unpaid' }).click();
   taxableFixture = true;
   await page.locator('.product-card:not([disabled])').first().click();
   await page.getByRole('button', { name: /Prepare order GH/ }).click();
   await modal.getByText('Includes GH₵5.00 tax · authoritative store total').waitFor();
+  // The physical count tools run only on the read-only pilot; a trading till
+  // must not offer a page whose every panel is locked.
+  if (await page.locator('[data-nav="physicalCounts"]').count()) throw new Error('A trading till offered the pilot-only Physical stock counts page.');
+  if (await page.locator('[data-nav="stockSafety"]').count() !== 1) throw new Error('Stock safety review must stay available on a trading till.');
   if (payRequests || pageErrors.length) throw new Error(`Unexpected payment request or browser errors: ${pageErrors.join('; ')}`);
   console.log('PASS: isolated live-mode UI offers cash only and displays tax only when returned; no payment request sent.');
 } catch (error) {

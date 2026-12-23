@@ -42,7 +42,7 @@ export default function WorkspaceCommandMenu({ allowed, onNavigate, onSearchProd
   return <div className="workspace-command-overlay" onMouseDown={event => {
     if (event.target === event.currentTarget) onClose();
   }}>
-    <section ref={dialog} className="workspace-command-dialog" role="dialog" aria-modal="true"
+    <section ref={dialog} className="workspace-command-dialog ds" role="dialog" aria-modal="true"
       aria-label="Find a page" onKeyDown={onKeyDown}>
       <div className="workspace-command-search">
         <Search size={19} aria-hidden="true"/>

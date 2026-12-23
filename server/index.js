@@ -20,7 +20,7 @@ const lease = acquireInstanceLease(startupConfig);
 let instance;
 try { instance = createApp(); }
 catch (error) { lease.release(); throw error; }
-const { app, config, db, sales, logger } = instance;
+const { app, config, db, sales, catalog, logger } = instance;
 const server = createServer(app);
 server.requestTimeout = 30000;
 server.headersTimeout = 35000;
@@ -51,6 +51,10 @@ const reconcileTimer = shouldRunReconcileTimer(config) ? setInterval(async () =>
 }, config.reconcileIntervalSeconds * 1000) : null;
 reconcileTimer?.unref();
 
+// Keep the saved catalogue current while nobody is using the till.
+const catalogWarmTimer = config.mode !== 'demo' && config.configured ? setInterval(() => { catalog.warm(); }, 60000) : null;
+catalogWarmTimer?.unref();
+
 const cleanupTimer = setInterval(() => {
   try { db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()); } catch {}
 }, 15 * 60000);
@@ -72,7 +76,7 @@ function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   logger.info({ msg: 'server.stopping', signal });
-  clearInterval(reconcileTimer); clearInterval(cleanupTimer);
+  clearInterval(reconcileTimer); clearInterval(cleanupTimer); clearInterval(catalogWarmTimer);
   const force = setTimeout(() => { logger.error({ msg: 'server.forced_exit' }); process.exit(1); }, 10000);
   force.unref();
   const finish = error => {

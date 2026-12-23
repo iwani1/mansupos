@@ -1,0 +1,261 @@
+/* Records pages: DESIGN.md "Tables (TableRegion)", "Status badge" and
+   MASTER.md "Tables". Any page whose root carries `records-page ds` gets this
+   layer: toolbar (search, selects, count), a flat panel holding one table,
+   sticky sentence-case headers, right-aligned tabular amounts, dot status
+   badges, a calm row-action group, and stacked records on phones.
+   First user: Sales history and Orders (src/Pages.jsx `Sales`).
+   Dialog base styles live in register.css (`html body .modal.ds`). */
+
+html .app-shell .records-page.ds { display: grid; gap: var(--space-5); min-width: 0; }
+html .app-shell .records-page.ds > * { margin: 0; }
+
+/* Orders: unsettled summary. A full border and an icon, never a side stripe. */
+html .app-shell .records-page.ds .order-queue-banner { display: flex; flex-direction: row; align-items: flex-start; justify-content: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; color: var(--ink-2); }
+html .app-shell .records-page.ds .order-queue-banner::before { display: none; }
+html .app-shell .records-page.ds .order-queue-banner > div { flex: 1 1 auto; min-width: 0; text-align: left; }
+html .app-shell .records-page.ds .order-queue-banner > svg { flex: none; margin-top: 2px; color: var(--success); }
+html .app-shell .records-page.ds .order-queue-banner strong { display: block; font: 600 14px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .records-page.ds .order-queue-banner p { margin: 2px 0 0; font: 400 13px/1.5 var(--font-sans); color: var(--ink-2); }
+html .app-shell .records-page.ds .order-queue-banner.attention { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 25%, transparent); }
+html .app-shell .records-page.ds .order-queue-banner.attention > svg,
+html .app-shell .records-page.ds .order-queue-banner.attention strong,
+html .app-shell .records-page.ds .order-queue-banner.attention p { color: var(--warning); }
+
+/* One flat panel: toolbar, table, footer. */
+html .app-shell .records-page.ds .records-panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: none; overflow: hidden; }
+
+html .app-shell .records-page.ds .table-toolbar { display: flex; flex-direction: row; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-4); border: 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+html .app-shell .records-page.ds .table-toolbar .search-field { flex: 1 1 280px; min-width: 0; width: auto; max-width: none; display: flex; align-items: center; gap: var(--space-2); height: var(--control-md); min-height: var(--control-md); margin: 0; padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); box-shadow: none; color: var(--muted); }
+html .app-shell .records-page.ds .table-toolbar .search-field:focus-within { border-color: var(--ink); outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: none; }
+html .app-shell .records-page.ds .table-toolbar .search-field svg { flex: none; color: var(--muted); }
+html .app-shell .records-page.ds .table-toolbar .search-field input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; outline: none; font: 400 14px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .records-page.ds .table-toolbar .search-field input::placeholder { color: var(--muted); opacity: 1; }
+html .app-shell .records-page.ds .table-toolbar .select { flex: 0 1 180px; min-width: 0; width: auto; max-width: none; height: var(--control-md); min-height: var(--control-md); padding: 0 var(--space-8) 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background-color: var(--surface); box-shadow: none; font: 500 14px/1.2 var(--font-sans); color: var(--ink); }
+html .app-shell .records-page.ds .table-toolbar .select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--ink); }
+html .app-shell .records-page.ds .records-count { flex: none; margin-left: auto; font: 500 13px/1.4 var(--font-sans); color: var(--muted); white-space: nowrap; }
+
+/* Table. */
+html .app-shell .records-page.ds .table-scroll { margin: 0; border: 0; border-radius: 0; background: var(--surface); box-shadow: none; overflow-x: auto; }
+html .app-shell .records-page.ds .table-scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+html .app-shell .records-page.ds .responsive-table { width: 100%; min-width: 720px; margin: 0; border-collapse: collapse; border: 0; font: 400 13px/1.45 var(--font-sans); color: var(--ink); }
+html .app-shell .records-page.ds .responsive-table th { position: sticky; top: 0; z-index: 1; height: 40px; padding: 0 var(--space-3); border: 0; border-bottom: 1px solid var(--line-strong); background: var(--surface-sunken); font: 600 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; text-align: left; color: var(--muted); white-space: nowrap; }
+html .app-shell .records-page.ds .responsive-table td { height: 56px; padding: var(--space-2) var(--space-3); border: 0; border-bottom: 1px solid var(--line); background: transparent; vertical-align: middle; color: var(--ink); transition: background-color var(--dur) var(--ease); }
+html .app-shell .records-page.ds .responsive-table th:first-child, html .app-shell .records-page.ds .responsive-table td:first-child { padding-left: var(--space-4); }
+html .app-shell .records-page.ds .responsive-table th:last-child, html .app-shell .records-page.ds .responsive-table td:last-child { padding-right: var(--space-4); }
+html .app-shell .records-page.ds .responsive-table tbody tr { cursor: pointer; }
+html .app-shell .records-page.ds .responsive-table tbody tr:last-child td { border-bottom: 0; }
+html .app-shell .records-page.ds .responsive-table tbody tr:hover td { background: var(--surface-sunken); }
+html .app-shell .records-page.ds .responsive-table .right { text-align: right; }
+html .app-shell .records-page.ds .responsive-table .table-primary { display: block; font: 600 14px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .records-page.ds .responsive-table .cell-sale small { display: block; margin-top: 2px; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .records-page.ds .responsive-table .cell-actions { width: 1%; }
+html .app-shell .records-page.ds .responsive-table .cell-date { color: var(--ink-2); white-space: nowrap; }
+html .app-shell .records-page.ds .responsive-table .cell-amount { font: 600 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
+html .app-shell .records-page.ds .method-label { display: inline-flex; align-items: center; gap: var(--space-2); font: 500 13px/1.4 var(--font-sans); color: var(--ink-2); white-space: nowrap; }
+html .app-shell .records-page.ds .method-label svg { flex: none; color: var(--muted); }
+
+/* Row actions: the state action first, then quiet View quote and Details. */
+html .app-shell .records-page.ds .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); flex-wrap: nowrap; }
+html .app-shell .records-page.ds .row-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control-sm); min-height: var(--control-sm); padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-md); box-shadow: none; font: 600 13px/1 var(--font-sans); letter-spacing: 0; white-space: nowrap; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .records-page.ds .row-actions .button.secondary { background: var(--surface); border-color: var(--line-control); color: var(--ink); }
+html .app-shell .records-page.ds .row-actions .button.secondary:hover:not(:disabled) { background: var(--surface-sunken); }
+html .app-shell .records-page.ds .row-actions .button.quiet { background: transparent; color: var(--ink-2); }
+html .app-shell .records-page.ds .row-actions .button.quiet:hover:not(:disabled) { background: var(--surface); border-color: var(--line); color: var(--ink); }
+html .app-shell .records-page.ds .row-actions .button:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+html .app-shell .records-page.ds .row-actions .button:focus-visible, html .app-shell .records-page.ds .row-actions .icon-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html .app-shell .records-page.ds .row-actions .icon-button { display: inline-grid; place-items: center; width: var(--control-sm); height: var(--control-sm); min-height: var(--control-sm); padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; box-shadow: none; color: var(--ink-2); }
+html .app-shell .records-page.ds .row-actions .icon-button svg { width: 18px; height: 18px; }
+html .app-shell .records-page.ds .row-actions .icon-button.danger-quiet { color: var(--danger); }
+html .app-shell .records-page.ds .row-actions .icon-button.danger-quiet:hover:not(:disabled) { background: var(--danger-soft); }
+html .app-shell .records-page.ds .row-actions .icon-button:disabled { color: var(--muted); cursor: not-allowed; }
+html .app-shell .records-page.ds .responsive-table .error-text { display: block; margin-top: var(--space-1); font: 500 12px/1.5 var(--font-sans); color: var(--danger); text-align: right; }
+
+/* Status badge: pill, 24px, dot, soft fill with the state's strong text. */
+html .app-shell .records-page.ds .badge, html body .modal.ds .badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; min-height: 24px; padding: 0 var(--space-2); border: 0; border-radius: var(--radius-full); font: 600 12px/1 var(--font-sans); letter-spacing: 0; text-transform: none; white-space: nowrap; background: var(--surface-sunken); color: var(--ink-2); }
+html .app-shell .records-page.ds .badge .status-dot, html body .modal.ds .badge .status-dot { width: 6px; height: 6px; flex: none; margin: 0; border-radius: var(--radius-full); background: currentColor; box-shadow: none; }
+html .app-shell .records-page.ds .badge.green, html body .modal.ds .badge.green { background: var(--success-soft); color: var(--success); }
+html .app-shell .records-page.ds .badge.amber, html body .modal.ds .badge.amber { background: var(--warning-soft); color: var(--warning); }
+html .app-shell .records-page.ds .badge.red, html body .modal.ds .badge.red { background: var(--danger-soft); color: var(--danger); }
+
+/* Empty state replaces the table body, not the toolbar. */
+html .app-shell .records-page.ds .records-panel .empty-state { display: grid; justify-items: center; gap: var(--space-2); margin: 0; padding: var(--space-12) var(--space-6); border: 0; background: none; text-align: center; }
+html .app-shell .records-page.ds .records-panel .empty-icon { display: grid; place-items: center; width: auto; height: auto; margin: 0 0 var(--space-2); background: none; border: 0; color: var(--muted); }
+html .app-shell .records-page.ds .records-panel .empty-state h3 { margin: 0; font: 600 16px/1.4 var(--font-sans); letter-spacing: 0; color: var(--ink); }
+html .app-shell .records-page.ds .records-panel .empty-state p { margin: 0; font: 400 14px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .records-page.ds .records-panel .empty-state .button { margin-top: var(--space-2); height: var(--control-md); padding: 0 var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 14px/1 var(--font-sans); box-shadow: none; }
+
+html .app-shell .records-page.ds .table-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin: 0; padding: var(--space-3) var(--space-4); border: 0; border-top: 1px solid var(--line); background: var(--surface); font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .records-page.ds .table-footer .button { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-sm); padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: 600 13px/1 var(--font-sans); box-shadow: none; }
+html .app-shell .records-page.ds .table-footer .button:hover:not(:disabled) { background: var(--surface-sunken); }
+
+/* Order details dialog. Facts as a quiet label/value grid, not grey tiles. */
+html body .modal.ds.order-detail-modal { width: min(720px, calc(100vw - 32px)); }
+html body .modal.ds .order-detail-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4) var(--space-6); margin: 0 0 var(--space-6); padding: 0; }
+html body .modal.ds .order-detail-meta > div { display: grid; align-content: start; justify-items: start; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+html body .modal.ds .order-detail-meta > div > span:first-child { font: 600 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+html body .modal.ds .order-detail-meta strong { font: 600 14px/1.4 var(--font-sans); color: var(--ink); overflow-wrap: anywhere; }
+html body .modal.ds .order-detail-meta .method-label { display: inline-flex; align-items: center; gap: var(--space-2); font: 600 14px/1.4 var(--font-sans); color: var(--ink); }
+html body .modal.ds .order-detail-meta .method-label svg { color: var(--muted); }
+html body .modal.ds .detail-subheading { padding: 0; border: 0; margin: 0 0 var(--space-2); font: 600 14px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+html body .modal.ds .order-detail-lines { display: grid; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+html body .modal.ds .order-detail-lines > div { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); background: none; }
+html body .modal.ds .order-detail-lines > div > span { display: grid; gap: 2px; min-width: 0; }
+html body .modal.ds .order-detail-lines strong { font: 600 14px/1.4 var(--font-sans); color: var(--ink); font-variant-numeric: tabular-nums; }
+html body .modal.ds .order-detail-lines > div > strong { flex: none; white-space: nowrap; }
+html body .modal.ds .order-detail-lines small { font: 400 12px/1.5 var(--font-sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+html body .modal.ds .order-detail-total { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); margin: 0; padding: var(--space-4) 0 0; border: 0; background: none; }
+html body .modal.ds .order-detail-total span { font: 600 14px/1.4 var(--font-sans); color: var(--ink-2); }
+html body .modal.ds .order-detail-total strong { font: 700 28px/1.1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+
+/* Tablet: the table scrolls inside its panel; the sale column stays put. */
+@media (max-width: 1080px) {
+  html .app-shell .records-page.ds .table-toolbar { flex-wrap: wrap; }
+  html .app-shell .records-page.ds .responsive-table th:first-child, html .app-shell .records-page.ds .responsive-table td:first-child { position: sticky; left: 0; z-index: 2; background: var(--surface); }
+  html .app-shell .records-page.ds .responsive-table th:first-child { z-index: 3; background: var(--surface-sunken); }
+  html .app-shell .records-page.ds .responsive-table tbody tr:hover td:first-child { background: var(--surface-sunken); }
+}
+
+/* Phone: each sale becomes a stacked record. Line 1 reference + status,
+   line 2 date + amount, then payment, then the actions. */
+@media (max-width: 640px) {
+  html .app-shell .records-page.ds { gap: var(--space-4); }
+  html .app-shell .records-page.ds .table-toolbar { flex-wrap: wrap; align-items: stretch; padding: var(--space-3); gap: var(--space-2); }
+  html .app-shell .records-page.ds .table-toolbar .search-field { flex: 1 1 100%; height: var(--control-lg); }
+  html .app-shell .records-page.ds .table-toolbar .search-field input { font-size: 16px; }
+  html .app-shell .records-page.ds .table-toolbar .select { flex: 1 1 0; height: var(--control-lg); font-size: 16px; }
+  html .app-shell .records-page.ds .records-count { flex: 1 1 100%; margin: 0; }
+  html .app-shell .records-page.ds .table-scroll { overflow: visible; }
+  html .app-shell .records-page.ds .responsive-table { min-width: 0; }
+  html .app-shell .records-page.ds .responsive-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "sale status" "date amount" "payment amount" "actions actions"; gap: var(--space-1) var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
+  html .app-shell .records-page.ds .responsive-table tbody tr:last-child { border-bottom: 0; }
+  html .app-shell .records-page.ds .responsive-table tbody tr:hover td, html .app-shell .records-page.ds .responsive-table tbody tr:hover td:first-child { background: transparent; }
+  html .app-shell .records-page.ds .responsive-table td, html .app-shell .records-page.ds .responsive-table td:first-child, html .app-shell .records-page.ds .responsive-table td:last-child { position: static; height: auto; padding: 0; border: 0; background: transparent; }
+  html .app-shell .records-page.ds .responsive-table td::before { display: none; }
+  html .app-shell .records-page.ds .responsive-table .cell-sale { grid-area: sale; }
+  html .app-shell .records-page.ds .responsive-table .cell-status { grid-area: status; justify-self: end; }
+  html .app-shell .records-page.ds .responsive-table .cell-date { grid-area: date; font-size: 13px; }
+  html .app-shell .records-page.ds .responsive-table .cell-payment { grid-area: payment; }
+  html .app-shell .records-page.ds .responsive-table .cell-amount { grid-area: amount; justify-self: end; align-self: center; font-size: 16px; }
+  html .app-shell .records-page.ds .responsive-table .cell-actions { grid-area: actions; width: auto; margin-top: var(--space-2); }
+  html .app-shell .records-page.ds .row-actions { justify-content: flex-start; flex-wrap: wrap; }
+  html .app-shell .records-page.ds .row-actions .button { height: 44px; min-height: 44px; }
+  html .app-shell .records-page.ds .row-actions .button.quiet { border-color: var(--line); }
+  html .app-shell .records-page.ds .row-actions .icon-button { width: 44px; height: 44px; min-height: 44px; }
+  html .app-shell .records-page.ds .responsive-table .error-text { text-align: left; }
+  html .app-shell .records-page.ds .table-footer { padding: var(--space-3); }
+  html .app-shell .records-page.ds .table-footer .button { width: 100%; height: var(--control-lg); justify-content: center; }
+  html body .modal.ds .order-detail-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (pointer: coarse) {
+  html .app-shell .records-page.ds .row-actions .button { height: 44px; min-height: 44px; }
+  html .app-shell .records-page.ds .row-actions .icon-button { width: 44px; height: 44px; }
+  html .app-shell .records-page.ds .table-toolbar .search-field, html .app-shell .records-page.ds .table-toolbar .select { height: var(--control-lg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html .app-shell .records-page.ds .responsive-table td, html .app-shell .records-page.ds .row-actions .button { transition: none; }
+}
+
+/* ---------------------------------------------------------------
+   Inventory (src/Pages.jsx `Inventory`). Page specifics:
+   design-system/mansutrendz-pos/pages/inventory.md
+   --------------------------------------------------------------- */
+
+/* KPI strip: plain figures in one bordered row, each a button to its list. */
+html .app-shell .records-page.ds .kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+html .app-shell .records-page.ds .kpi-strip .stat-card { display: grid; align-content: start; gap: var(--space-1); min-width: 0; margin: 0; padding: var(--space-4) var(--space-5); border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; text-align: left; color: var(--ink); cursor: pointer; transition: background-color var(--dur) var(--ease); }
+html .app-shell .records-page.ds .kpi-strip .stat-card:last-child { border-right: 0; }
+html .app-shell .records-page.ds .kpi-strip .stat-card:hover { background: var(--surface-sunken); }
+html .app-shell .records-page.ds .kpi-strip .stat-card:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+html .app-shell .records-page.ds .kpi-strip .stat-top { margin: 0; padding: 0; font: 600 12px/1.4 var(--font-sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+html .app-shell .records-page.ds .kpi-strip .stat-card strong { display: block; margin: 0; font: 700 28px/1.15 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--ink); }
+html .app-shell .records-page.ds .kpi-strip .stat-card p { margin: 0; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .records-page.ds .kpi-strip .stat-card.attention p { color: var(--warning); font-weight: 600; }
+
+/* Filter chips (≤5 mutually exclusive filters, MASTER.md "Forms"). */
+html .app-shell .records-page.ds .filter-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
+html .app-shell .records-page.ds .filter-chips button { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-3); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-2); font: 600 13px/1 var(--font-sans); white-space: nowrap; cursor: pointer; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+html .app-shell .records-page.ds .filter-chips button span { font: 500 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--muted); }
+html .app-shell .records-page.ds .filter-chips button:hover:not(.active) { background: var(--surface-sunken); color: var(--ink); }
+html .app-shell .records-page.ds .filter-chips button.active { background: var(--brand-soft); border-color: var(--brand-ink); color: var(--brand-ink); }
+html .app-shell .records-page.ds .filter-chips button.active span { color: var(--brand-ink); }
+html .app-shell .records-page.ds .filter-chips button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+html .app-shell .records-page.ds .table-swipe-hint { display: none; margin: 0; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+
+/* Stock table columns. */
+html .app-shell .records-page.ds .records-inventory { min-width: 960px; }
+html .app-shell .records-page.ds .records-inventory td { height: 56px; }
+html .app-shell .records-page.ds .records-inventory tbody tr { cursor: default; }
+html .app-shell .records-page.ds .table-product { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+html .app-shell .records-page.ds .table-product .product-image { flex: none; width: 32px; height: 32px; margin: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-sunken); overflow: hidden; }
+html .app-shell .records-page.ds .table-product .product-image img { width: 100%; height: 100%; object-fit: cover; }
+html .app-shell .records-page.ds .table-product .product-image .image-fallback { width: 16px; height: 16px; color: var(--muted); }
+html .app-shell .records-page.ds .table-product > div:last-child { min-width: 0; }
+html .app-shell .records-page.ds .records-inventory .table-primary { font-size: 14px; overflow-wrap: anywhere; }
+html .app-shell .records-page.ds .records-inventory .cell-product small { display: block; margin-top: 2px; font: 400 12px/1.5 var(--font-sans); color: var(--muted); }
+html .app-shell .records-page.ds .records-inventory .option-label { font: 600 13px/1.4 var(--font-sans); color: var(--ink); white-space: nowrap; }
+html .app-shell .records-page.ds .records-inventory .cell-sku { max-width: 220px; }
+html .app-shell .records-page.ds .records-inventory .sku-cell { display: block; max-width: none; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; font: 500 12px/1.5 var(--font-sans); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--ink-2); }
+html .app-shell .records-page.ds .records-inventory .sku-missing { font: 600 12px/1.5 var(--font-sans); color: var(--warning); }
+html .app-shell .records-page.ds .records-inventory .error-text { display: block; margin-top: 2px; text-align: left; font: 600 12px/1.5 var(--font-sans); color: var(--danger); }
+html .app-shell .records-page.ds .records-inventory .cell-retail { font: 500 13px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink-2); white-space: nowrap; }
+html .app-shell .records-page.ds .records-inventory .cell-wholesale { white-space: nowrap; }
+html .app-shell .records-page.ds .records-inventory .wholesale-value { display: block; font: 600 13px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .records-page.ds .records-inventory .wholesale-value.muted { font-weight: 500; color: var(--muted); }
+html .app-shell .records-page.ds .records-inventory .text-button { display: inline-flex; align-items: center; min-height: 24px; margin: 2px 0 0; padding: 0; border: 0; background: none; font: 600 12px/1.4 var(--font-sans); color: var(--brand-ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand-ink) 35%, transparent); text-underline-offset: 3px; cursor: pointer; }
+html .app-shell .records-page.ds .records-inventory .text-button:hover:not(:disabled) { text-decoration-color: currentColor; }
+html .app-shell .records-page.ds .records-inventory .text-button:disabled { color: var(--muted); cursor: not-allowed; }
+html .app-shell .records-page.ds .records-inventory .text-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+html .app-shell .records-page.ds .records-inventory .cell-available strong { display: block; font: 700 16px/1.3 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .records-page.ds .records-inventory .tone-red .cell-available strong { color: var(--danger); }
+html .app-shell .records-page.ds .records-inventory .tone-amber .cell-available strong { color: var(--warning); }
+html .app-shell .records-page.ds .records-inventory .cell-available small { display: block; font: 400 12px/1.4 var(--font-sans); color: var(--muted); white-space: nowrap; }
+html .app-shell .records-page.ds .records-inventory .cell-status { white-space: nowrap; }
+html .app-shell .records-page.ds .records-panel > .table-scroll + .empty-state, html .app-shell .records-page.ds .table-scroll .empty-state { border-top: 1px solid var(--line); }
+
+/* Private wholesale price dialog. */
+html body .modal.ds.price-modal .price-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-6); margin: 0 0 var(--space-6); }
+html body .modal.ds.price-modal .price-facts > div { display: grid; gap: var(--space-1); min-width: 0; }
+html body .modal.ds.price-modal .price-facts dt { font: 600 12px/1.4 var(--font-sans); color: var(--muted); }
+html body .modal.ds.price-modal .price-facts dd { margin: 0; font: 600 14px/1.4 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); overflow-wrap: anywhere; }
+html body .modal.ds.price-modal .money-field { position: relative; }
+html body .modal.ds.price-modal .money-field > span { position: absolute; left: var(--space-4); top: 50%; transform: translateY(-50%); font: 500 16px/1 var(--font-sans); color: var(--muted); pointer-events: none; }
+html body .modal.ds.price-modal .money-field .input { height: var(--control-lg); padding: 0 var(--space-4) 0 var(--space-12); text-align: right; font: 600 18px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+html body .modal.ds.price-modal .form-stack { display: block; }
+html body .modal.ds .button.danger-outline { margin-right: auto; background: var(--surface); border: 1px solid var(--danger); color: var(--danger); }
+html body .modal.ds .button.danger-outline:hover:not(:disabled) { background: var(--danger-soft); }
+
+@media (max-width: 1080px) {
+  html .app-shell .records-page.ds .table-swipe-hint { display: block; }
+  html .app-shell .records-page.ds .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html .app-shell .records-page.ds .kpi-strip .stat-card:nth-child(2) { border-right: 0; }
+  html .app-shell .records-page.ds .kpi-strip .stat-card:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+}
+
+/* Phone: one compact record per option. Line 1 product + status, line 2
+   option and SKU, line 3 available and prices with their labels. */
+@media (max-width: 640px) {
+  html .app-shell .records-page.ds .table-swipe-hint { display: none; }
+  html .app-shell .records-page.ds .kpi-strip .stat-card { padding: var(--space-3) var(--space-4); }
+  html .app-shell .records-page.ds .filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--space-3) * -1); padding: 2px var(--space-3); flex: 1 1 100%; }
+  html .app-shell .records-page.ds .filter-chips::-webkit-scrollbar { display: none; }
+  html .app-shell .records-page.ds .filter-chips button { height: var(--control-lg); }
+  html .app-shell .records-page.ds .records-inventory { min-width: 0; }
+  html .app-shell .records-page.ds .records-inventory tbody tr { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "product product status" "option sku sku" "available available retail" "wholesale wholesale wholesale"; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); }
+  html .app-shell .records-page.ds .records-inventory td { height: auto; }
+  html .app-shell .records-page.ds .records-inventory .cell-product { grid-area: product; }
+  html .app-shell .records-page.ds .records-inventory .cell-status { grid-area: status; justify-self: end; }
+  html .app-shell .records-page.ds .records-inventory .cell-option { grid-area: option; padding-left: 44px; }
+  html .app-shell .records-page.ds .records-inventory .cell-sku { grid-area: sku; max-width: none; align-self: center; }
+  html .app-shell .records-page.ds .records-inventory .cell-sku .sku-cell { color: var(--muted); }
+  html .app-shell .records-page.ds .records-inventory .cell-available { grid-area: available; padding-left: 44px; margin-top: var(--space-1); }
+  html .app-shell .records-page.ds .records-inventory .cell-retail { margin-top: var(--space-1); }
+  html .app-shell .records-page.ds .records-inventory .cell-retail { grid-area: retail; justify-self: end; }
+  html .app-shell .records-page.ds .records-inventory .cell-wholesale { grid-area: wholesale; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: var(--space-1) 0 0 44px; padding-top: var(--space-1); border-top: 1px solid var(--line); white-space: normal; }
+  html .app-shell .records-page.ds .records-inventory .cell-available, html .app-shell .records-page.ds .records-inventory .cell-retail, html .app-shell .records-page.ds .records-inventory .cell-wholesale { display: flex; align-items: baseline; gap: var(--space-2); }
+  html .app-shell .records-page.ds .records-inventory .cell-available::before, html .app-shell .records-page.ds .records-inventory .cell-retail::before, html .app-shell .records-page.ds .records-inventory .cell-wholesale::before { display: inline; content: attr(data-label); margin: 0; font: 500 12px/1.4 var(--font-sans); color: var(--muted); }
+  html .app-shell .records-page.ds .records-inventory .cell-available small { display: none; }
+  html .app-shell .records-page.ds .records-inventory .cell-wholesale .text-button { min-height: 44px; margin: 0 0 0 auto; }
+  html body .modal.ds.price-modal .price-facts { grid-template-columns: 1fr; }
+}

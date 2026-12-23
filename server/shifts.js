@@ -60,6 +60,7 @@ export class ShiftService {
       COALESCE(SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END),0) AS cash,
       COALESCE(SUM(CASE WHEN payment_method='cash' THEN refunded ELSE 0 END),0) AS observedCashRefunds,
       COALESCE(SUM(CASE WHEN payment_method='momo' THEN total - refunded ELSE 0 END),0) AS momo,
+      COALESCE(SUM(CASE WHEN payment_method='bank' THEN total - refunded ELSE 0 END),0) AS bank,
       COALESCE(SUM(CASE WHEN payment_method='card' THEN total - refunded ELSE 0 END),0) AS card
       FROM sales WHERE shift_id=? AND (status IN ('paid','partially_refunded','refunded')
         OR (status='needs_reconciliation' AND paid_at IS NOT NULL))`).get(shiftId);
@@ -69,12 +70,17 @@ export class ShiftService {
       WHERE shift_id=? AND payment_method='cash' AND paid_at IS NULL
       AND EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.cash_accepted')`).get(shiftId);
     const inStore = this.db.prepare('SELECT COUNT(*) AS orders, COALESCE(SUM(total),0) AS cash FROM instore_sales WHERE shift_id=?').get(shiftId);
+    // A POS return that recorded its cash-out on a shift IS evidence of the
+    // payout, so only refunds made elsewhere (in WooCommerce) stay unproven.
+    const hasReturns = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_returns'").get();
+    const posCashRefunds = hasReturns ? this.db.prepare(`SELECT COALESCE(SUM(r.refund_total),0) AS total FROM customer_returns r
+      JOIN sales s ON s.id=r.sale_id WHERE s.shift_id=? AND s.payment_method='cash' AND r.cash_recorded=1`).get(shiftId).total : 0;
     return { orders: online.orders + inStore.orders, net: online.net + inStore.cash,
       cash: online.cash + custody.cash + inStore.cash, pendingCash: custody.cash, pendingCashOrders: custody.orders,
       pendingCashIntentOrders: this.unresolvedCashIntentCount(shiftId),
       reviewRequiredOrders: online.reviewRequiredOrders,
-      observedCashRefunds: online.observedCashRefunds,
-      momo: online.momo, card: online.card,
+      observedCashRefunds: Math.max(0, online.observedCashRefunds - posCashRefunds),
+      momo: online.momo, bank: online.bank, card: online.card,
       inStoreOrders: inStore.orders, inStoreCash: inStore.cash };
   }
   view(row) {
@@ -110,6 +116,12 @@ export class ShiftService {
           (paid_at IS NULL AND EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.cash_accepted')))`)
         .get(id).n;
       if (pending) throw new AppError(`${pending} sale(s) or cash liabilities still need reconciliation. Resolve them before closing the shift.`, 409);
+      // A cash return started on this drawer pays its cash out when it
+      // finishes. Closing first would leave that payout off the count.
+      const hasReturns = this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_returns'").get();
+      const openReturns = hasReturns ? this.db.prepare(`SELECT COUNT(*) AS n FROM customer_returns
+        WHERE shift_id=? AND payment_method='cash' AND refund_total>0 AND status IN ('refunding','refunded')`).get(id).n : 0;
+      if (openReturns) throw new AppError(`${openReturns} cash return(s) on this drawer are not finished. Finish them in Customer returns, History, before closing the shift.`, 409, 'RETURN_UNFINISHED');
       const intentCount = this.unresolvedCashIntentCount(id);
       if (intentCount) throw new AppError(`${intentCount} original Woo cash-intent attempt(s) have incomplete local cash/payment evidence. Review the original order before closing this drawer.`, 409, 'RECONCILIATION_REQUIRED');
       const expected = this.expectedCash(id);
@@ -135,10 +147,12 @@ export class ShiftService {
     });
   }
   list(user, days = 7) {
+    // A drawer that is still open stays listed however long ago it opened,
+    // so a forgotten shift cannot drop out of the owner's view.
     const since = new Date(Date.now() - days * 86400000).toISOString();
     const rows = user.role === 'cashier'
-      ? this.db.prepare('SELECT * FROM shifts WHERE user_id=? AND opened_at>=? ORDER BY opened_at DESC LIMIT 200').all(user.id, since)
-      : this.db.prepare('SELECT * FROM shifts WHERE opened_at>=? ORDER BY opened_at DESC LIMIT 200').all(since);
+      ? this.db.prepare("SELECT * FROM shifts WHERE user_id=? AND (opened_at>=? OR status='open') ORDER BY opened_at DESC LIMIT 200").all(user.id, since)
+      : this.db.prepare("SELECT * FROM shifts WHERE opened_at>=? OR status='open' ORDER BY opened_at DESC LIMIT 200").all(since);
     return rows.map(row => this.view(row));
   }
 }

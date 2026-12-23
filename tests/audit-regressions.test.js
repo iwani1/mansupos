@@ -399,3 +399,28 @@ test('sales pagination and reports do not silently truncate at 10000 rows', asyn
   const report = (await h.request('/reports?days=1', { token: h.token })).data;
   assert.equal(report.orders, 10002);
 });
+
+test('sales search reaches older sales, and the unsettled count covers every sale, not just the loaded page', async t => {
+  const h = await harness(t);
+  const owner = h.db.prepare("SELECT id,name FROM users WHERE username='owner'").get();
+  const insert = (number, status, minutesAgo, extra = {}) => {
+    const time = new Date(Date.now() - minutesAgo * 60000).toISOString();
+    const items = [{ productId: 10, variationId: 0, name: extra.item || 'Plain Tee', label: '', sku: 'TEE', price: 10000, quantity: 1, total: 10000 }];
+    h.db.prepare(`INSERT INTO sales(id,idempotency_key,fingerprint,number,woo_order_id,status,payment_method,total,tax,subtotal,refunded,currency,cashier_id,cashier_name,items_json,created_at,updated_at,paid_at,buyer_name,buyer_phone)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(randomUUID(), randomUUID(), 'fp', number, Number(number.replace(/\D/g, '')), status, status === 'paid' ? 'cash' : null,
+      10000, 0, 10000, 0, 'GHS', owner.id, owner.name, JSON.stringify(items), time, time, status === 'paid' ? time : null, extra.buyer || '', extra.phone || '');
+  };
+  insert('WC-7001', 'needs_reconciliation', 300, { buyer: 'Rosy Trendz', item: 'Kente Wrap' });
+  insert('WC-7002', 'awaiting_payment', 200);
+  for (let i = 0; i < 5; i++) insert(`WC-71${i}0`, 'paid', 100 - i);
+  const page = (await h.request('/sales?limit=3', { token: h.token })).data;
+  assert.equal(page.sales.length, 3);
+  assert.equal(page.hasMore, true);
+  assert.equal(page.unsettled, 2, 'older unsettled sales are counted even when not loaded');
+  for (const q of ['WC-7001', '7001', 'rosy', 'kente wrap']) {
+    const found = (await h.request(`/sales?q=${encodeURIComponent(q)}`, { token: h.token })).data;
+    assert.deepEqual(found.sales.map(s => s.number), ['WC-7001'], q);
+  }
+  const none = (await h.request('/sales?q=%25', { token: h.token })).data;
+  assert.equal(none.sales.length, 0, 'a LIKE wildcard is matched literally');
+});

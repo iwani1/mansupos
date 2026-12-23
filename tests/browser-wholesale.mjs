@@ -57,6 +57,7 @@ try {
   await page.getByLabel('Buyer name (optional)').fill('X');
   assert.equal(await page.getByRole('button', { name: 'Review quote' }).isDisabled(), true, 'A partial optional name must be fixed or cleared.');
   await page.getByLabel('Buyer name (optional)').fill('');
+  await page.getByLabel('Buyer phone (optional)').fill('024 123 4567');
   await page.getByRole('button', { name: 'Review quote' }).click();
   assert.match(await page.locator('.wholesale-review').innerText(), /Buyer name\s+Not provided/);
   await page.getByRole('checkbox', { name: /I, Demo Owner, approve these final all-in prices/ }).check();
@@ -84,6 +85,7 @@ try {
   assert.match(await page.getByRole('dialog', { name: 'Approved wholesale quote' }).innerText(), /buyer not recorded/);
   await page.getByRole('button', { name: 'Close quote' }).click();
   await page.locator('[data-nav="wholesale"]').click();
+  assert.equal(await page.getByLabel('Buyer phone (optional)').inputValue(), '', 'A prepared order must not carry its buyer phone into the next quote.');
   buyerName = `Browser Wholesale Buyer ${crypto.randomUUID().slice(0, 8)}`;
   await addGoods(simple, variable);
   await page.getByLabel('Buyer name (optional)').fill(buyerName);

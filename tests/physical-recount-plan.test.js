@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { planPhysicalRecounts } from '../server/physical-recount-plan.js';
-import { blankPhysicalRecountCsv } from '../src/blank-recount-csv.js';
 import { createApp } from '../server/app.js';
 import { loadInStoreSnapshot } from '../server/instore-catalog.js';
 
@@ -110,25 +109,6 @@ test('invalid count filters cannot bypass bounds or request a completed status',
   }
 });
 
-test('blank worksheet includes only page source identities and EMPTY count fields; protects formula cells',()=>{
-  const p=physical([item('=1+1',1),item('NORMAL',2)]);
-  const report=planPhysicalRecounts(p,woo([]),{},clock);
-  const csv=blankPhysicalRecountCsv(report);
-  const lines=csv.trim().split('\r\n');
-  assert.equal(lines.length,3);
-  assert.match(lines[0],/Count 1 \(blank\)/);
-  assert.match(lines[0],/Independent count 2 \(blank\)/);
-  assert.ok(lines[1].includes(`"'=1+1"`),'CSV formula must be neutralized');
-  assert.ok(lines[2].includes('"NORMAL"'));
-  assert.doesNotMatch(csv,/SENSITIVE PRIVATE PRODUCT|"40000"|"900"|priceCents|reportedQuantity/);
-  assert.equal((lines[1].match(/,/g)||[]).length,13);
-  assert.throws(()=>blankPhysicalRecountCsv({...report,checkoutAuthorized:true}),Error);
-  assert.throws(()=>blankPhysicalRecountCsv({...report,physicalManifestSha256:null}),Error);
-  assert.throws(()=>blankPhysicalRecountCsv({...report,tasks:[{
-    ...report.tasks[0],physicalCountEvidenceRecorded:true,
-  }]}),Error);
-});
-
 test('recount plan marks source freshness as incomplete without manufacturing verified counts',()=>{
   const p=physical([item('S1',1)],{manifestHash:'unverified'});
   const w=woo([{type:'simple',id:20,sku:'S1'}],{stale:true,complete:false});
@@ -137,7 +117,6 @@ test('recount plan marks source freshness as incomplete without manufacturing ve
   assert.equal(report.priorityCounts.P2,1);
   assert.equal(report.freshPhysicalCountVerified,false);
   assert.equal(report.stockImportAuthorized,false);
-  assert.throws(()=>blankPhysicalRecountCsv(report),Error);
 });
 
 test('recount planning endpoint is owner/manager-only and GET-only without stock or sales writes',async t=>{

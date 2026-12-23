@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { APP_VERSION } from './config.js';
 import { ledgerInfo } from './ledger-identity.js';
+import { SCHEMA_VERSION } from './db.js';
 
 export const BACKUP_FORMAT = 'mansu-pos-sqlite-v1';
 
@@ -10,7 +11,7 @@ export const BACKUP_FORMAT = 'mansu-pos-sqlite-v1';
 // not prove that the file contains the tables needed to resume the POS. Keep
 // forensic backups possible, but refuse an incomplete image at restore/preflight.
 export function assertRestorableSchema(db, version) {
-  if (version < 3 || version > 9) return; // The restore caller rejects unsupported versions.
+  if (version < 3 || version > SCHEMA_VERSION) return; // The restore caller rejects unsupported versions.
   const objects = new Set(db.prepare("SELECT type || ':' || name AS object FROM sqlite_master").all().map(row => row.object));
   if (!objects.has('table:sales')) throw new Error(`POS snapshot is missing sales table required by schema v${version}.`);
   const tables = [
@@ -30,7 +31,8 @@ export function assertRestorableSchema(db, version) {
     'payment_method', 'payment_reference', 'total', 'tax', 'subtotal', 'refunded', 'tendered', 'change_due',
     'currency', 'cashier_id', 'cashier_name', 'note', 'items_json', 'created_at', 'updated_at', 'paid_at',
     'error', 'shift_id', 'prepared_total', 'last_reconciled_at', 'reconcile_attempts',
-    ...(version >= 4 ? ['sale_type', 'buyer_id', 'buyer_name', 'trade_quote_json', 'trade_verified_json'] : [])];
+    ...(version >= 4 ? ['sale_type', 'buyer_id', 'buyer_name', 'trade_quote_json', 'trade_verified_json'] : []),
+    ...(version >= 10 ? ['buyer_phone'] : [])];
   const requiredColumns = [
     ['sales', requiredSales],
     ['schema_migrations', ['version', 'applied_at']], ['app_meta', ['key', 'value']],

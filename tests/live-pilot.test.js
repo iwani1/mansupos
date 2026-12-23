@@ -24,7 +24,7 @@ test('live catalogue pilot cannot be mistaken for staging or unlocked through a 
   assert.equal(pilot.writesEnabled, false);
   assert.equal(pilot.wholesaleWritesEnabled, false);
   assert.equal(pilot.inStoreCashEnabled, false);
-  assert.deepEqual(pilot.paymentMethods, ['cash']);
+  assert.deepEqual(pilot.paymentMethods, ['cash', 'momo', 'bank', 'card']);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_ALLOW_LIVE_WRITES: 'true', POS_OWNER_APPROVAL_REFERENCE: 'written-owner-approval' }), /read-only live pilot/);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_INSTORE_CASH_APPROVED: 'true', POS_INSTORE_ACCEPTANCE_REFERENCE: 'copied-instore-approval', POS_INSTORE_SOURCE_SHA256: 'a'.repeat(64) }), /read-only pilot/);
   assert.throws(() => readConfig({ ...pilotEnvironment, POS_MODE: 'staging', WOO_BASE_URL: 'https://staging.example.com' }), /POS_LIVE_READ_ONLY/);
@@ -82,7 +82,7 @@ test('read-only Woo catalogue picks up names, website retail prices, stock and n
   products = [{ ...products[0], name: 'Shop dress updated in Woo', price: '105.50', stock_quantity: 2 },
     { id: 701, name: 'New shop top', type: 'simple', sku: 'TOP-701', status: 'publish',
       price: '75.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }];
-  catalog.cache.fetchedAt = new Date(Date.now() - 60_000).toISOString();
+  catalog.cache.fetchedAt = new Date(Date.now() - 6 * 60_000).toISOString();
   const refreshed = await catalog.get();
   assert.equal(refreshed.products.length, 2);
   assert.deepEqual(refreshed.products.map(item => [item.name, item.price, item.stock]), [

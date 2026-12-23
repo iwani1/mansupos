@@ -4,13 +4,27 @@ import { AppError, RemoteError } from './errors.js';
 
 // How long a loaded catalogue is used without asking Woo again, and when an
 // older copy must be shown as "not current" (which blocks checkout in the UI).
-const FRESH_MS = 30000;
+// A full reload of the shop is hundreds of WooCommerce requests; reloading it
+// every 30 seconds made the shop's host flag the traffic as a DDoS
+// (2026-12-22). Checkout re-reads every line from WooCommerce, so a catalogue
+// a few minutes old never sells against wrong stock.
+const FRESH_MS = 5 * 60000;
+// A till's forced reload (Refresh button, reconnect; force === 'till') is
+// skipped when the saved copy is younger than this, so repeated taps cannot
+// flood the shop either. Owner audit reads (force === true) always reload.
+const FORCE_MIN_MS = 60000;
 const STALE_MS = 15 * 60000;
+export const WARM_MS = 5 * 60000;
+// A full reload of a large store can itself take 10+ minutes, so the saved
+// copy can pass STALE_MS while the next reload is still running. Checkout
+// re-reads every line from WooCommerce, so selling continues from a copy
+// that is "behind" but still being updated, up to this limit.
+const MAX_BEHIND_MS = 60 * 60000;
 const age = cache => { const t = new Date(cache?.fetchedAt).getTime(); return Number.isFinite(t) ? Date.now() - t : Infinity; };
 
 export class Catalog {
-  constructor(db, api, config) {
-    this.db = db; this.api = api; this.config = config; this.cache = null; this.refreshing = null;
+  constructor(db, api, config, logger = null) {
+    this.db = db; this.api = api; this.config = config; this.logger = logger; this.cache = null; this.refreshing = null;
     // Start from the last saved catalogue after a restart instead of making
     // the first visitor wait for a full reload of a large store.
     if (config.mode !== 'demo' && config.configured) {
@@ -34,16 +48,20 @@ export class Catalog {
   refresh() {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
+      const started = Date.now();
       try {
         const result = await fetchLiveCatalog(this.api);
+        this.logger?.info?.({ msg: 'catalog.refresh_done', ms: Date.now() - started, products: result.products.length });
         this.cache = { ...result, isDemo: false, stale: false };
         this.lastError = null;
         this.db.prepare('INSERT INTO catalog_cache(id,payload,updated_at) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at').run(JSON.stringify(this.cache), result.fetchedAt);
         return this.cache;
       } catch (error) {
         this.lastError = error;
+        this.logger?.warn?.({ msg: 'catalog.refresh_failed', status: error.status || null, reason: String(error.message || error).slice(0, 200) });
         const cached = this.cache || (() => { const row = this.db.prepare('SELECT payload FROM catalog_cache WHERE id=1').get(); return row ? JSON.parse(row.payload) : null; })();
-        if (cached) return { ...cached, stale: true, error: 'Refresh failed. Showing cached stock; checkout uses fresh WooCommerce availability.' };
+        if (cached) return { ...cached, stale: true, refreshFailed: true, failureReason: String(error.message || '').slice(0, 200),
+          error: 'Refresh failed. Showing cached stock; checkout uses fresh WooCommerce availability.' };
         throw error;
       } finally { this.refreshing = null; }
     })();
@@ -60,7 +78,7 @@ export class Catalog {
       if (cached) return { ...JSON.parse(cached.payload), stale: true, error: 'Credentials missing; showing the last saved catalogue. Checkout is disabled.' };
       return { products: [], source: 'woocommerce', fetchedAt: null, complete: false, error: 'Configure WooCommerce API credentials on the server to load the catalogue.' };
     }
-    if (!force && this.cache && !this.cache.stale && !this.cache.expired && age(this.cache) < FRESH_MS) return this.cache;
+    if (this.cache && !this.cache.stale && !this.cache.expired && age(this.cache) < (!force ? FRESH_MS : force === 'till' ? FORCE_MIN_MS : 0)) return this.cache;
     const pending = this.refresh();
     if (maxWaitMs == null) return pending;
     pending.catch(() => {}); // A background failure is reported on the next request.
@@ -72,9 +90,12 @@ export class Catalog {
     const done = await Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
     if (done) return done;
     if (!this.cache) throw new RemoteError('The WooCommerce catalogue is still loading (large store). Wait a minute, then try again.', 503);
-    const old = age(this.cache) > STALE_MS;
-    return { ...this.cache, expired: undefined, refreshing: true, stale: old,
-      ...(old ? { error: 'The saved catalogue is more than 15 minutes old and an update from WooCommerce is still loading. Wait a minute, then refresh.' } : {}) };
+    const behind = age(this.cache) > STALE_MS;
+    // Behind but still updating is not a fault. Only a copy past the limit,
+    // or one whose last reload failed, is shown as not current.
+    const old = behind && (age(this.cache) > MAX_BEHIND_MS || Boolean(this.lastError));
+    return { ...this.cache, expired: undefined, refreshing: true, behind, stale: old,
+      ...(old ? { error: 'The saved catalogue is out of date and an update from WooCommerce is still loading. Wait a minute, then refresh.' } : {}) };
   }
   async lines(items) {
     const catalog = this.config.mode === 'demo' ? { products: this.demo() } : await this.get();
@@ -96,6 +117,14 @@ export class Catalog {
     const lines = [];
     for (const item of items) lines.push({ ...await freshLine(this.api, item.productId, item.variationId), quantity: item.quantity });
     return lines;
+  }
+  // Background refresh so the saved copy never goes past STALE_MS while the
+  // till sits idle (overnight, quiet hours). Without it, the first screen
+  // after a quiet spell shows "Connection review" while a large store reloads.
+  warm() {
+    if (this.config.mode === 'demo' || !this.config.configured || this.refreshing) return null;
+    if (this.cache && !this.cache.expired && age(this.cache) < WARM_MS) return null;
+    return this.refresh().catch(() => null);
   }
   // Mark the saved copy as out of date (after a sale or stock change) without
   // discarding it, so a large catalogue is not reloaded from scratch.

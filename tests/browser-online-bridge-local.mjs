@@ -18,7 +18,7 @@ try {
     const response = await route.fetch();
     const data = await response.json();
     data.config = { ...data.config, mode: 'staging', liveReadOnly: false,
-      onlineBridgeLocalTest: true, configured: true, writesEnabled: true,
+      onlineBridgeLocalTest: true, onlineBridgeEnabled: true, configured: true, writesEnabled: true,
       wholesaleWritesEnabled: false, requireShift: false,
       paymentMethods: ['cash'], storeUrl: 'https://127.0.0.1:3333' };
     await route.fulfill({ response, json: data });

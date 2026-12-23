@@ -3,23 +3,25 @@ import { AppError, now } from './errors.js';
 import { audit, saleView } from './db.js';
 import { validateAvailability } from './catalog.js';
 import { ShiftService } from './shifts.js';
-import { normalizeItems } from './sale-inputs.js';
+import { normalizeItems, normalizePhone } from './sale-inputs.js';
 import { localTransaction, saleEvent } from './sale-events.js';
 
 export { prepareSchema, paymentSchema, normalizeItems } from './sale-inputs.js';
-const methodNames = { cash: 'Cash', momo: 'Mobile Money (external)', card: 'Card (external terminal)' };
-const methodCodes = { cash: 'pos_cash', momo: 'pos_momo', card: 'pos_card' };
+const methodNames = { cash: 'Cash', momo: 'Mobile Money (external)', bank: 'Bank transfer (external)', card: 'Card (external terminal)' };
+const methodCodes = { cash: 'pos_cash', momo: 'pos_momo', bank: 'pos_bank', card: 'pos_card' };
 const money = value => Math.round(Number(value || 0) * 100);
 export const isSettled = status => ['paid', 'partially_refunded', 'refunded'].includes(status);
 const RECOVERY_WINDOW_MS = 15 * 60000;
 
 const sha256 = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const fingerprint = (items, note = '', saleType = 'retail', buyerId = '', buyerName = '') => sha256(saleType === 'wholesale'
+const fingerprint = (items, note = '', saleType = 'retail', buyerId = '', buyerName = '', buyerPhone = '') => sha256(saleType === 'wholesale'
   // Preserve the old ID-based fingerprint so interrupted named-buyer orders
   // retain their idempotency keys. New name-only and unnamed orders include
-  // the exact normalized optional name in their own fingerprint.
-  ? { saleType, buyerId, ...(!buyerId ? { buyerName } : {}), items: normalizeItems(items), note: String(note || '').trim() }
-  : { items: normalizeItems(items), note: String(note || '').trim() });
+  // the exact normalized optional name in their own fingerprint. Buyer phone
+  // (v10) and retail buyer details join only when present, so carts without
+  // them keep their earlier fingerprints.
+  ? { saleType, buyerId, ...(!buyerId ? { buyerName } : {}), ...(buyerPhone ? { buyerPhone } : {}), items: normalizeItems(items), note: String(note || '').trim() }
+  : { items: normalizeItems(items), note: String(note || '').trim(), ...(buyerName ? { buyerName } : {}), ...(buyerPhone ? { buyerPhone } : {}) });
 const quoteHash = (row, items) => sha256({ buyerId: row.buyer_id, buyerName: row.buyer_name, approvedBy: row.trade_approved_by_id, items });
 const lineKey = item => `${item.productId ?? item.product_id}:${item.variationId ?? item.variation_id ?? 0}`;
 const cents = value => value == null || value === '' || !Number.isFinite(Number(value)) ? NaN : Math.round(Number(value) * 100);
@@ -123,7 +125,7 @@ function wholesalePaymentProblem(row, order) {
   if (records.length !== 1 || records[0].value !== 'externally-collected' ||
     !methodCodes[row.payment_method] || order.payment_method !== methodCodes[row.payment_method] ||
     !Number.isSafeInteger(row.tendered) || row.tendered < cents(order.total) ||
-    (row.payment_method !== 'cash' && (!row.payment_reference || order.transaction_id !== row.payment_reference))) {
+    (row.payment_method !== 'cash' && (order.transaction_id || '') !== (row.payment_reference || ''))) {
     return 'The paid wholesale order has no matching, fully verified POS payment record. Do not release goods; review it first.';
   }
   return '';
@@ -178,7 +180,7 @@ function retailPaymentProblem(row, order) {
   if (records.length !== 1 || records[0].value !== 'externally-collected' ||
       !methodCodes[row.payment_method] || order.payment_method !== methodCodes[row.payment_method] ||
       !Number.isSafeInteger(row.tendered) || row.tendered < cents(order.total) ||
-      (row.payment_method !== 'cash' && (!row.payment_reference || order.transaction_id !== row.payment_reference))) {
+      (row.payment_method !== 'cash' && (order.transaction_id || '') !== (row.payment_reference || ''))) {
     return 'The paid WooCommerce order has no matching POS payment intent and verified payment record. Do not release goods; review it first.';
   }
   return '';
@@ -226,7 +228,7 @@ export class SalesService {
           FROM sales ORDER BY created_at DESC, id DESC LIMIT ?`).all(limit);
     return rows.map(saleView);
   }
-  listPage(user, { limit = 250, cursor = '' } = {}) {
+  listPage(user, { limit = 250, cursor = '', q = '' } = {}) {
     const safeLimit = Math.max(1, Math.min(500, Number(limit) || 250));
     let after = null;
     if (cursor) {
@@ -236,6 +238,22 @@ export class SalesService {
     const where = [];
     const params = [];
     if (user.role === 'cashier') { where.push('cashier_id=?'); params.push(user.id); }
+    // The unsettled count covers every sale this user can see, so the Orders
+    // banner never says "nothing waiting" because an older one is not loaded.
+    const unsettled = this.db.prepare(`SELECT COUNT(*) AS n FROM sales WHERE status IN ('creating','awaiting_payment','needs_reconciliation')
+      ${user.role === 'cashier' ? 'AND cashier_id=?' : ''}`).get(...(user.role === 'cashier' ? [user.id] : [])).n;
+    // Search runs over every sale, not just the loaded page: receipt or Woo
+    // order number, buyer, phone, staff, payment reference or product name.
+    const text = String(q || '').trim().slice(0, 80);
+    if (text) {
+      const like = `%${text.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
+      const digits = text.replace(/\D/g, '');
+      where.push(`(number LIKE ? ESCAPE '\\' OR CAST(woo_order_id AS TEXT) LIKE ? ESCAPE '\\' OR buyer_name LIKE ? ESCAPE '\\' OR cashier_name LIKE ? ESCAPE '\\'
+        OR payment_reference LIKE ? ESCAPE '\\' OR trade_approved_by_name LIKE ? ESCAPE '\\'
+        OR EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(sales.items_json) THEN sales.items_json ELSE '[]' END) AS line WHERE json_extract(line.value,'$.name') LIKE ? ESCAPE '\\')
+        ${digits.length >= 4 ? "OR replace(buyer_phone,'+','') LIKE ?" : ''})`);
+      params.push(like, like, like, like, like, like, like, ...(digits.length >= 4 ? [`%${digits.replace(/^0/, '')}%`] : []));
+    }
     if (after) { where.push('(created_at < ? OR (created_at = ? AND id < ?))'); params.push(after.createdAt, after.createdAt, after.id); }
     const sql = `SELECT sales.*, EXISTS (SELECT 1 FROM sale_events AS events
       WHERE events.sale_id=sales.id AND events.event='online.intent') AS online_bridge
@@ -244,15 +262,27 @@ export class SalesService {
     const hasMore = rows.length > safeLimit;
     const page = rows.slice(0, safeLimit);
     const last = page.at(-1);
-    return { sales: page.map(saleView), hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
+    return { sales: page.map(saleView), unsettled, hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   }
   async exclusive(key, fn) {
     if (this.locks.has(key)) throw new AppError('This sale is already being processed. Please wait.', 409, 'SALE_BUSY');
     this.locks.add(key);
     try { return await fn(); } finally { this.locks.delete(key); }
   }
-  markReconcileAttempt(id) {
-    this.db.prepare('UPDATE sales SET last_reconciled_at=?, reconcile_attempts=COALESCE(reconcile_attempts,0)+1 WHERE id=?').run(now(), id);
+  // reconcile_attempts counts consecutive failed checks, so the background
+  // timer can back off a sale that keeps failing (see reconcilePending).
+  markReconcileAttempt(id, ok = false) {
+    this.db.prepare(`UPDATE sales SET last_reconciled_at=?, reconcile_attempts=${ok ? '0' : 'COALESCE(reconcile_attempts,0)+1'} WHERE id=?`).run(now(), id);
+  }
+  // Only an unverified quote whose Woo order is still unpaid and pending, with
+  // the approved lines and price notes intact, may be repriced on reconcile.
+  // A quote already verified once and then changed stays in owner review.
+  shouldRetryWholesaleReprice(row, order) {
+    if (row.sale_type !== 'trade' || row.trade_verified_json || isSettled(row.status)) return false;
+    if (!this.config.writesEnabled || !this.config.wholesaleWritesEnabled) return false;
+    if (Number(order.id) !== Number(row.woo_order_id) || order.status !== 'pending' || remotePaid(order) || remotePaidAt(order)) return false;
+    if (order.currency !== this.config.currency) return false;
+    return !wholesaleLayout(row, order).problem && Boolean(wholesaleOrderProblem(row, order));
   }
   async repriceWholesaleOrder(row, created) {
     let order = created;
@@ -467,10 +497,11 @@ export class SalesService {
     const items = normalizeItems(input.items);
     const buyer = saleType === 'wholesale' && input.buyerId ? this.db.prepare('SELECT id,name FROM trade_buyers WHERE id=?').get(input.buyerId) : null;
     if (input.buyerId && !buyer) throw new AppError('That saved wholesale buyer no longer exists. Review Sales before retrying.', 400);
-    const buyerName = buyer?.name || (saleType === 'wholesale' ? (input.buyerName || '').replace(/\s+/g, ' ') : '');
+    const buyerName = buyer?.name || (input.buyerName || '').replace(/\s+/g, ' ');
+    const buyerPhone = normalizePhone(input.buyerPhone) || '';
     const agreedTotal = saleType === 'wholesale' ? items.reduce((sum, item) => sum + item.agreedUnitPrice * item.quantity, 0) : 0;
     if (saleType === 'wholesale' && (!Number.isSafeInteger(agreedTotal) || agreedTotal < 1 || agreedTotal > 100000000)) throw new AppError('The agreed wholesale total must be between GH₵0.01 and GH₵1,000,000.00.', 400);
-    const hash = fingerprint(items, input.note, saleType, buyer?.id, buyerName);
+    const hash = fingerprint(items, input.note, saleType, buyer?.id, buyerName, buyerPhone);
     const cartSignature = saleType === 'wholesale'
       ? JSON.stringify(items.map(({ productId, variationId, quantity }) => ({ productId, variationId, quantity }))) : '';
     const prepareOrder = () => this.exclusive(`prepare:${input.idempotencyKey}`, async () => {
@@ -499,10 +530,10 @@ export class SalesService {
       const time = now();
       const number = `DEMO-${id.slice(0, 8).toUpperCase()}`;
       localTransaction(this.db, () => {
-        this.db.prepare('INSERT INTO sales(id,idempotency_key,fingerprint,number,status,currency,cashier_id,cashier_name,note,created_at,updated_at,shift_id,sale_type,buyer_id,buyer_name,trade_quote_json,trade_approved_by_id,trade_approved_by_name,trade_approved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        this.db.prepare('INSERT INTO sales(id,idempotency_key,fingerprint,number,status,currency,cashier_id,cashier_name,note,created_at,updated_at,shift_id,sale_type,buyer_id,buyer_name,buyer_phone,trade_quote_json,trade_approved_by_id,trade_approved_by_name,trade_approved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
           .run(id, input.idempotencyKey, hash, number, 'creating', this.config.currency, user.id, user.name, input.note, time, time, shift?.id || null,
             // v4's CHECK constraint uses `trade` for historical Wholesale.
-            saleType === 'wholesale' ? 'trade' : 'retail', buyer?.id || null, buyerName, saleType === 'wholesale' ? JSON.stringify(items) : null,
+            saleType === 'wholesale' ? 'trade' : 'retail', buyer?.id || null, buyerName, buyerPhone, saleType === 'wholesale' ? JSON.stringify(items) : null,
             saleType === 'wholesale' ? user.id : null, saleType === 'wholesale' ? user.name : null, saleType === 'wholesale' ? time : null);
         saleEvent(this.db, id, 'sale.prepare_intent', user.id, { amountCents: agreedTotal || null,
           details: { saleType, shiftId: shift?.id || null, lineCount: items.length } });
@@ -551,7 +582,7 @@ export class SalesService {
           remoteAttempted = true;
           const created = await this.api.createOrder({
             status: 'pending', payment_method: '', payment_method_title: 'In-store payment pending',
-            ...(buyerName ? { billing: { first_name: buyerName } } : {}),
+            ...(buyerName || buyerPhone ? { billing: { ...(buyerName ? { first_name: buyerName } : {}), ...(buyerPhone ? { phone: buyerPhone } : {}) } } : {}),
             line_items: items.map((i, index) => ({ product_id: i.productId, ...(i.variationId ? { variation_id: i.variationId } : {}), quantity: i.quantity,
               ...(quote ? { meta_data: [
                 { key: 'Mansu agreed unit gross (GHS)', value: asDecimal(quote[index].agreedUnitPrice) },
@@ -593,7 +624,7 @@ export class SalesService {
       const row = this.get(id, user);
       this.assertLegacySale(id);
       if (!this.config.paymentMethods.includes(payment.method)) {
-        throw new AppError('Live POS payments are cash-only. Do not record MoMo or card as a cash sale.', 403, 'PAYMENT_METHOD_LOCKED');
+        throw new AppError('This payment method is not enabled for this POS. Do not record it under another method.', 403, 'PAYMENT_METHOD_LOCKED');
       }
       if (isSettled(row.status)) return saleView(row);
       if (this.config.mode !== 'demo' && !this.config.writesEnabled) throw new AppError('Checkout writes are locked. Do not collect payment or release goods.', 403, 'CHECKOUT_LOCKED');
@@ -772,15 +803,151 @@ export class SalesService {
       return saleView(this.saveRemote(this.get(id, user), order, user.id));
     });
   }
+  // Owner decision for a payment that was recorded in the POS but never
+  // confirmed paid in WooCommerce (connection lost during "Record payment").
+  // Reconcile cannot settle it, because Woo has no POS payment record. After
+  // checking the cash or MoMo statement the owner either finishes it (Woo is
+  // marked paid exactly as a normal payment would) or closes it unpaid (the
+  // unpaid Woo order is cancelled so its stock is released). The order is
+  // re-read first; a paid, refunded or changed order is never touched.
+  async resolvePayment(user, id, { outcome, reference, reason } = {}) {
+    const why = String(reason || '').replace(/\s+/g, ' ').trim();
+    if (!['received', 'not_received'].includes(outcome)) throw new AppError('Choose whether the payment was received.', 400);
+    if (why.length < 10 || why.length > 300) throw new AppError('Give a reason of 10 to 300 characters, e.g. what you checked in the MoMo statement or drawer.', 400);
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id);
+      if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
+      if (this.config.liveReadOnly || !this.config.writesEnabled) throw new AppError('WooCommerce writes are locked. Review this order in WooCommerce.', 403, 'CHECKOUT_LOCKED');
+      if (row.sale_type !== 'retail') throw new AppError('Only retail payments can be resolved here. Review wholesale orders against the approved quote.', 409);
+      if (row.status !== 'needs_reconciliation' || !row.woo_order_id || !row.payment_method) {
+        throw new AppError('Only a sale in review with a recorded but unconfirmed payment can be resolved here. Press Reconcile first.', 409);
+      }
+      const method = row.payment_method;
+      const ref = method === 'cash' ? '' : String(reference ?? '').trim();
+      if (outcome === 'received' && method !== 'cash' && (ref.length < 3 || ref.length > 100)) {
+        throw new AppError('Enter the payment reference from the MoMo, bank or card record (3 to 100 characters).', 400);
+      }
+      let order;
+      try { order = await this.api.order(row.woo_order_id); } catch { throw new AppError('Could not read the WooCommerce order. Nothing was changed; try again.', 503); }
+      this.assertRemoteIdentity(row, order);
+      if (order.currency !== this.config.currency) throw new AppError('The WooCommerce order is not in the store currency. Nothing was changed.', 409, 'RECONCILIATION_REQUIRED');
+      if (remotePaid(order)) throw new AppError('WooCommerce already shows this order as paid. Press Reconcile; if it still needs review, check the order in WooCommerce.', 409, 'ORDER_ALREADY_PAID');
+      if (remoteRefunded(order) > 0) throw new AppError('WooCommerce shows a refund on this unpaid order. Review it in WooCommerce first.', 409, 'RECONCILIATION_REQUIRED');
+      const total = cents(order.total);
+      const cancelled = ['cancelled', 'trash', 'failed'].includes(order.status);
+      const details = { outcome, reason: why, method, previousReference: row.payment_reference || '', wooStatus: order.status };
+      if (outcome === 'received') {
+        if (cancelled) throw new AppError('WooCommerce has cancelled this order, so its stock was released. Start a new sale for these items and record this payment there, then resolve this one as not received.', 409, 'ORDER_CANCELLED');
+        if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_PAYABLE');
+        const problem = retailOrderProblem(row, order);
+        if (problem) throw new AppError(problem, 409, 'RETAIL_ORDER_CHANGED');
+        if (!Number.isSafeInteger(total) || total !== row.total || (method === 'cash' && row.tendered < total)) {
+          throw new AppError('The WooCommerce total no longer matches the payment recorded in the POS. Review the order in WooCommerce first.', 409, 'TOTAL_CHANGED');
+        }
+        localTransaction(this.db, () => {
+          this.db.prepare('UPDATE sales SET payment_reference=?,tendered=?,change_due=?,updated_at=? WHERE id=?')
+            .run(ref, method === 'cash' ? row.tendered : total, method === 'cash' ? row.tendered - total : 0, now(), id);
+          saleEvent(this.db, id, 'payment.resolve_started', user.id, { wooOrderId: row.woo_order_id, amountCents: total, details });
+        });
+        const has = key => (order.meta_data || []).some(meta => meta.key === key);
+        const meta = [['_mansu_pos_payment_recorded', 'externally-collected'], ['_mansu_pos_paid_at', now()]]
+          .filter(([key]) => !has(key)).map(([key, value]) => ({ key, value }));
+        let saved;
+        try {
+          const updated = await this.api.updateOrder(row.woo_order_id, {
+            status: this.config.orderStatus, set_paid: true,
+            payment_method: methodCodes[method], payment_method_title: methodNames[method], transaction_id: ref,
+            ...(meta.length ? { meta_data: meta } : {}),
+          });
+          this.assertRemoteIdentity(row, updated);
+          saved = this.saveRemote(this.get(id, user), updated, user.id);
+        } catch (error) {
+          localTransaction(this.db, () => {
+            this.db.prepare('UPDATE sales SET error=?,updated_at=? WHERE id=?').run('Resolving the payment was interrupted. Press Reconcile to see whether WooCommerce recorded it before trying again.', now(), id);
+            saleEvent(this.db, id, 'woo.payment_uncertain', user.id, { wooOrderId: row.woo_order_id, details: { code: error.code || 'ERROR', resolve: true } });
+          });
+          throw new AppError('WooCommerce did not confirm the payment. Press Reconcile before trying again; do not take the money a second time.', 502, 'RECONCILIATION_REQUIRED');
+        }
+        if (!isSettled(saved.status)) throw new AppError(`WooCommerce did not confirm the payment: ${saved.error || 'the order is still unpaid'}`, 409, 'RECONCILIATION_REQUIRED');
+        localTransaction(this.db, () => {
+          saleEvent(this.db, id, 'payment.verified', user.id, { wooOrderId: row.woo_order_id, amountCents: saved.total, details: { method, resolvedByOwner: true } });
+          audit(this.db, user.id, 'sale.payment_resolved', `${id}:received`);
+        });
+        return saleView(saved);
+      }
+      // Not received: cancel the unpaid Woo order (if still open) and close.
+      if (!cancelled) {
+        if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_CANCELLABLE');
+        saleEvent(this.db, id, 'woo.cancel_started', user.id, { wooOrderId: row.woo_order_id, details: { resolve: true } });
+        let observed;
+        try {
+          observed = await this.api.updateOrder(row.woo_order_id, { status: 'cancelled' });
+          this.assertRemoteIdentity(row, observed);
+        } catch (error) {
+          saleEvent(this.db, id, 'woo.cancel_uncertain', user.id, { wooOrderId: row.woo_order_id, details: { code: error.code || 'ERROR', resolve: true } });
+          throw new AppError('WooCommerce did not confirm the cancellation. Press Reconcile, then try again.', 502, 'RECONCILIATION_REQUIRED');
+        }
+        if (observed.status !== 'cancelled' || remotePaid(observed)) throw new AppError('WooCommerce did not confirm the cancellation. Review the order in WooCommerce.', 409, 'RECONCILIATION_REQUIRED');
+      }
+      localTransaction(this.db, () => {
+        this.db.prepare("UPDATE sales SET status='cancelled',payment_method=NULL,payment_reference=NULL,tendered=NULL,change_due=NULL,error=NULL,updated_at=? WHERE id=?").run(now(), id);
+        saleEvent(this.db, id, 'sale.payment_not_received', user.id, { wooOrderId: row.woo_order_id, amountCents: row.total, details });
+        audit(this.db, user.id, 'sale.payment_resolved', `${id}:not_received`);
+      });
+      return saleView(this.get(id, user));
+    });
+  }
+  // Owner decision for a checkout that never reached WooCommerce: no Woo order
+  // is linked, no payment was recorded, and a complete search by the POS
+  // checkout key still finds no order. The sale is closed locally (no Woo
+  // write) so it stops blocking new orders for the same goods. Any order that
+  // turns up in the search is refused here and must go through Reconcile.
+  async closeUnplaced(user, id, reason) {
+    const why = String(reason || '').replace(/\s+/g, ' ').trim();
+    if (why.length < 10 || why.length > 300) throw new AppError('Give a reason of 10 to 300 characters, e.g. that you checked WooCommerce and no order exists.', 400);
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id, { readOnly: true });
+      if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
+      if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot change sale records.', 403, 'CHECKOUT_LOCKED');
+      if (!['needs_reconciliation', 'creating', 'failed'].includes(row.status)) throw new AppError('Only a sale that needs review and never reached WooCommerce can be closed here.', 409);
+      if (row.woo_order_id) throw new AppError('This sale is linked to a WooCommerce order. Use Reconcile, or cancel the order in WooCommerce first.', 409);
+      // A checkout still talking to Woo may create its order after this search.
+      if (this.locks.has(`prepare:${row.idempotency_key}`) ||
+          (row.status === 'creating' && Date.now() - new Date(row.created_at).getTime() < RECOVERY_WINDOW_MS)) {
+        throw new AppError('This checkout may still be reaching WooCommerce. Wait 15 minutes, press Reconcile, then try again.', 409, 'SALE_BUSY');
+      }
+      if (row.payment_method || row.paid_at || row.tendered > 0) throw new AppError('A payment is recorded against this sale. Check the cash or MoMo evidence before closing it.', 409, 'RECONCILIATION_REQUIRED');
+      let order;
+      try { order = await this.api.findOrderByKey(row.idempotency_key, row.created_at); }
+      catch (error) { throw new AppError(`WooCommerce could not be fully searched, so nothing was changed. ${error.message || ''}`.trim(), 503); }
+      if (order) throw new AppError(`WooCommerce order #${order.number || order.id} uses this checkout. Nothing was closed; use Reconcile to link it.`, 409, 'RECONCILIATION_REQUIRED');
+      localTransaction(this.db, () => {
+        this.db.prepare('UPDATE sales SET status=?,error=NULL,updated_at=? WHERE id=?').run('cancelled', now(), id);
+        saleEvent(this.db, id, 'sale.closed_no_remote_order', user.id, { details: { reason: why, previousStatus: row.status } });
+        audit(this.db, user.id, 'sale.closed_no_remote_order', id);
+      });
+      return saleView(this.get(id, user));
+    });
+  }
   async reconcile(user, id) {
     return this.exclusive(`sale:${id}`, async () => {
       const row = this.get(id, user);
       this.assertLegacySale(id, { readOnly: true });
       if (this.config.mode === 'demo') throw new AppError('Demo sales do not connect to WooCommerce.', 400);
       if (this.config.liveReadOnly) throw new AppError('The catalogue pilot cannot inspect Woo orders or change sale records.', 403, 'CHECKOUT_LOCKED');
+      let checked = false;
       try {
-        const order = row.woo_order_id ? await this.api.order(row.woo_order_id) : await this.api.findOrderByKey(row.idempotency_key, row.created_at);
+        let order = row.woo_order_id ? await this.api.order(row.woo_order_id) : await this.api.findOrderByKey(row.idempotency_key, row.created_at);
         if (!order) throw new AppError('No matching order found in the bounded search. Do not retry checkout until an owner has independently verified WooCommerce.', 409, 'RECONCILIATION_REQUIRED');
+        if (this.shouldRetryWholesaleReprice(row, order)) {
+          // Checkout stopped between creating the order at catalogue prices
+          // and repricing it. Finish that same step now instead of leaving the
+          // sale in review: the lines, quantities and price notes still match
+          // the approved quote, and Woo shows the order unpaid and pending.
+          order = await this.repriceWholesaleOrder(row, order);
+        }
         const saved = saleView(this.saveRemote(row, order, user.id));
         if ((!isSettled(row.status) && isSettled(saved.status)) || user.id !== 'system') localTransaction(this.db, () => {
           if (!isSettled(row.status) && isSettled(saved.status)) {
@@ -792,7 +959,9 @@ export class SalesService {
             audit(this.db, user.id, saved.status !== row.status ? 'sale.reconciled' : 'sale.reconcile_checked', id);
           }
         });
-        return saved;
+        checked = saved.status !== 'needs_reconciliation';
+        // Say what WooCommerce shows, so a sale that stays in review explains why.
+        return { ...saved, wooStatus: String(order.status || '') };
       } catch (error) {
         localTransaction(this.db, () => {
           if (!isSettled(row.status) || error.code === 'RECONCILIATION_REQUIRED') {
@@ -804,7 +973,7 @@ export class SalesService {
         });
         throw error;
       } finally {
-        this.markReconcileAttempt(id);
+        this.markReconcileAttempt(id, checked);
       }
     });
   }
@@ -834,14 +1003,24 @@ export class SalesService {
     }
     const paidBefore = new Date(Date.now() - 3600000).toISOString();
     const cooldown = new Date(Date.now() - 30000).toISOString();
-    const rows = this.db.prepare(`SELECT id FROM sales WHERE (
+    const candidates = this.db.prepare(`SELECT id, status, idempotency_key, last_reconciled_at, reconcile_attempts FROM sales WHERE (
         status IN ('creating','needs_reconciliation','awaiting_payment')
         OR (status IN ('paid','partially_refunded','refunded') AND updated_at < ?)
       ) AND NOT EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.intent')
         AND (last_reconciled_at IS NULL OR last_reconciled_at < ?)
       ORDER BY CASE WHEN status='needs_reconciliation' THEN 0 WHEN status='creating' THEN 1 WHEN status='awaiting_payment' THEN 2 ELSE 3 END,
         COALESCE(last_reconciled_at,'0000') ASC, updated_at ASC LIMIT ?`)
-      .all(paidBefore, cooldown, limit);
+      .all(paidBefore, cooldown, limit * 5);
+    // A sale that keeps failing (for example one whose Woo order never
+    // existed) waits longer each time: 2, 4, 8 ... minutes, at most 6 hours.
+    // Otherwise it searched WooCommerce and logged a failure every minute,
+    // forever. A checkout still being created is left to its own request.
+    const rows = candidates.filter(row => {
+      if (row.status === 'creating' && this.locks.has(`prepare:${row.idempotency_key}`)) return false;
+      if (row.status !== 'needs_reconciliation' || !row.reconcile_attempts || !row.last_reconciled_at) return true;
+      const wait = Math.min(6 * 3600000, 60000 * 2 ** Math.min(row.reconcile_attempts, 12));
+      return Date.now() - new Date(row.last_reconciled_at).getTime() >= wait;
+    }).slice(0, limit);
     let reconciled = 0, failed = 0;
     for (const row of rows) {
       try { await this.reconcile(user, row.id); reconciled++; }

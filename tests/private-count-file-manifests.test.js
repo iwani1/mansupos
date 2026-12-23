@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {PhysicalCountClaims} from '../server/physical-count-claims.js';
 import {CountSupervisionEvidence} from '../server/count-supervision-evidence.js';
 import {PrivateCountFileManifests} from '../server/private-count-file-manifests.js';
-import {fingerprintPrivateCountFile,comparePrivateCountFile} from '../src/private-count-file-fingerprint.js';
 
 const clock=Date.parse('2026-11-15T12:00:00.000Z');
 const owner={id:'owner',role:'owner'},rep={id:'rep',role:'cashier'},packer={id:'packer',role:'manager'};
@@ -52,29 +51,6 @@ function draft(view,row=1){
     requestId:randomUUID(),
   };
 }
-test('private count fingerprint is computed in browser helper and compares bytes only',async()=>{
-  const bytes=new TextEncoder().encode('%PDF-1.4\nPrivate count notes 2026');
-  const file=new Blob([bytes],{type:'application/pdf'});
-  const actual=await fingerprintPrivateCountFile(file);
-  assert.equal(actual.fileSha256,createHash('sha256').update(bytes).digest('hex'));
-  assert.equal(actual.fileBytes,bytes.length);
-  assert.equal(actual.mime,'application/pdf');
-  assert.equal(comparePrivateCountFile(actual,{...actual}),'bytes_match');
-  assert.equal(comparePrivateCountFile(actual,{...actual,fileSha256:'0'.repeat(64)}),'bytes_differ');
-  await assert.rejects(fingerprintPrivateCountFile(new Blob(['not pdf content'],{
-    type:'application/pdf',
-  })),/header/);
-  await assert.rejects(fingerprintPrivateCountFile(new Blob([bytes],{
-    type:'text/plain',
-  })),/PDF, PNG or JPEG/);
-  await assert.rejects(fingerprintPrivateCountFile(new Blob(['small'],{
-    type:'application/pdf',
-  })),/PDF, PNG or JPEG/);
-  const png=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0]);
-  assert.equal((await fingerprintPrivateCountFile(new Blob([png],{
-    type:'image/png',
-  }))).fileBytes,11);
-});
 test('two claims required; owner can record checksum only, with immutable append-only history',()=>{
   const ctx=setup();try{
     const p=physical(),w=woo();

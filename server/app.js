@@ -116,7 +116,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   // connection is checked against private/internal networks (net-guard.js).
   const outboundFetch = injectedFetch || (config.tenantId ? createGuardedFetch() : fetch);
   const api = injectedApi || new WooCommerce(config, outboundFetch, logger);
-  const catalog = new Catalog(db, api, config);
+  const catalog = new Catalog(db, api, config, logger);
   const wholesalePrices = new WholesalePrices(db, catalog, api, config);
   const desktop = new DesktopSyncService(db, config, catalog, api,
     injectedReservations || new OfflineReservations(config), wholesalePrices);
@@ -313,7 +313,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     res.json({ ok: true });
   });
 
-  app.get('/api/catalog', auth, async (req, res) => res.json(await catalog.get(req.query.refresh === '1', { maxWaitMs: 20000 })));
+  app.get('/api/catalog', auth, async (req, res) => res.json(await catalog.get(req.query.refresh === '1' && 'till', { maxWaitMs: 20000 })));
 
   // Shared inventory management (website + shop share WooCommerce stock).
   app.get('/api/inventory', auth, role('owner', 'manager'), async (req, res) => res.json(await inventory.overview({ refresh: req.query.refresh === '1' })));
@@ -347,6 +347,7 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   app.get('/api/returns/sale/:saleId', auth, role('owner', 'manager'), (req, res) => res.json(returns.forUser(req.user, z.string().min(1).max(80).parse(req.params.saleId))));
   app.get('/api/returns', auth, role('owner', 'manager'), (_req, res) => res.json({ returns: returns.list() }));
   app.post('/api/returns', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.create(req.user, returnSchema.parse(req.body))));
+  app.post('/api/returns/:id/finish', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.finish(req.user, z.string().uuid().parse(req.params.id))));
   app.post('/api/returns/items/:id/resolve', auth, role('owner', 'manager'), sensitiveLimit, async (req, res) => res.json(await returns.resolve(req.user, z.string().uuid().parse(req.params.id), resolveSchema.parse(req.body))));
 
   // Add / edit website product listings (owner and manager).
@@ -965,7 +966,8 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   app.get('/api/sales', auth, (req, res) => {
     const limit = z.coerce.number().int().min(1).max(500).parse(req.query.limit || 250);
     const cursor = z.string().max(500).optional().parse(req.query.cursor);
-    res.json(sales.listPage(req.user, { limit, cursor }));
+    const q = z.string().max(80).optional().parse(req.query.q);
+    res.json(sales.listPage(req.user, { limit, cursor, q }));
   });
   // Source-limited Owner/Manager payment review: SQLite POS evidence only.
   // No Woo order read, Paystack request, cash update, refund or stock write.
@@ -1121,6 +1123,15 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
     res.json({ sale: await sales.acceptRemoteVersion(req.user, req.params.id, req.body?.reason) });
   });
+  app.post('/api/sales/:id/resolve-payment', auth, role('owner'), sensitiveLimit, async (req, res) => {
+    if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
+    const { outcome, reference, reason } = req.body || {};
+    res.json({ sale: await sales.resolvePayment(req.user, req.params.id, { outcome, reference, reason }) });
+  });
+  app.post('/api/sales/:id/close-unplaced', auth, role('owner'), sensitiveLimit, async (req, res) => {
+    if (online || sales.isOnlineSale(req.params.id)) throw new AppError('Review online bridge sales through the bridge.', 409);
+    res.json({ sale: await sales.closeUnplaced(req.user, req.params.id, req.body?.reason) });
+  });
   app.post('/api/sales/:id/cancel', auth, async (req, res) => {
     if (online && !online.isOnline(req.params.id)) throw new AppError('Older Woo orders need separate legacy review while the bridge is enabled.', 409);
     res.json({ sale: await (online ? online.cancel(req.user, req.params.id) : sales.cancel(req.user, req.params.id)) });
@@ -1156,14 +1167,30 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const gross = rows.reduce((sum, sale) => sum + sale.total, 0);
     const refunded = rows.reduce((sum, sale) => sum + (sale.refunded || 0), 0);
     const active = rows.filter(sale => sale.refunded < sale.total);
-    const methods = ['cash','momo','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
+    const methods = ['cash','momo','bank','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const saleTypes = ['retail','wholesale'].map(type => { const matches = rows.filter(s => s.saleType === type); return { type, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
     const daily = Array.from({ length: days }, (_, i) => { const date = new Date(since); date.setUTCDate(date.getUTCDate() + i); const key = date.toISOString().slice(0,10); const matches = rows.filter(s => s.paidAt?.startsWith(key)); return { date: key, total: matches.reduce((sum,s) => sum + net(s), 0), count: matches.length }; });
+    // Units that came back on a POS return were refunded line by line, so
+    // they are no longer sold. A refund made only in WooCommerce has no
+    // line detail and is not attributed to a product.
+    const returned = new Map();
+    const hasReturns = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='customer_returns'").get();
+    if (hasReturns && active.length) {
+      const returnedLines = db.prepare(`SELECT r.sale_id AS saleId, i.product_id AS productId, i.variation_id AS variationId, SUM(i.quantity) AS quantity, SUM(i.quantity * i.unit_refund) AS refund
+        FROM customer_return_items i JOIN customer_returns r ON r.id=i.return_id
+        WHERE r.status IN ('refunded','completed','cash_review') AND r.sale_id IN (SELECT value FROM json_each(?))
+        GROUP BY r.sale_id, i.product_id, i.variation_id`).all(JSON.stringify(active.map(sale => sale.id)));
+      for (const line of returnedLines) returned.set(`${line.saleId}:${line.productId}:${line.variationId}`, line);
+    }
+    const soldLines = active.flatMap(sale => sale.items.map(item => {
+      const back = returned.get(`${sale.id}:${item.productId}:${item.variationId || 0}`);
+      return { ...item, quantity: Math.max(0, item.quantity - (back?.quantity || 0)), total: Math.max(0, item.total - (back?.refund || 0)) };
+    })).filter(item => item.quantity > 0);
     const products = new Map();
-    for (const sale of active) for (const item of sale.items) { const key = `${item.productId}:${item.variationId}`; const p = products.get(key) || { name: item.name, label: item.label, quantity: 0, total: 0 }; p.quantity += item.quantity; p.total += item.total; products.set(key,p); }
+    for (const item of soldLines) { const key = `${item.productId}:${item.variationId}`; const p = products.get(key) || { name: item.name, label: item.label, quantity: 0, total: 0 }; p.quantity += item.quantity; p.total += item.total; products.set(key,p); }
     res.json({ days, since: since.toISOString(), total, gross, refunded, orders: rows.length, activeOrders: active.length, refundedOrders: rows.length - active.length,
       reviewRequiredOrders: rows.filter(s => s.status === 'needs_reconciliation').length,
-      items: active.reduce((sum,s) => sum + s.items.reduce((n,i) => n + i.quantity,0),0), average: rows.length ? Math.round(total / rows.length) : 0, methods, saleTypes, daily, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
+      items: soldLines.reduce((sum,i) => sum + i.quantity,0), average: rows.length ? Math.round(total / rows.length) : 0, methods, saleTypes, daily, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
       scope: 'Recorded POS payments, including previously paid receipts under review. Woo refunds are observations, not proof of cash payouts. Excludes legacy POS-only In-store cash receipts and online website orders.' });
   });
   app.get('/api/reports/export', auth, role('owner', 'manager'), (req, res) => {
@@ -1172,8 +1199,8 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const rows = reportRows(req.user, since);
     // eslint-disable-next-line no-control-regex -- CSV formula hardening intentionally strips control characters.
     const cell = value => { let text = String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); if (/^[\s]*[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replaceAll('"','""')}"`; };
-    const csv = [['Receipt','WooCommerce order','Paid at (UTC)','Cashier','Shift','Payment method','External reference','Status','Gross GHS','Refunded GHS','Net GHS','Mode','Sale type','Wholesale buyer','Wholesale approved by','Agreed wholesale total GHS'],
-      ...rows.map(s => [s.number,s.wooOrderId || '',s.paidAt,s.cashierName,s.shiftId || '',s.paymentMethod,s.paymentReference,s.status,(s.total/100).toFixed(2),((s.refunded||0)/100).toFixed(2),((s.total-(s.refunded||0))/100).toFixed(2),config.mode,s.saleType,s.buyerName,s.wholesaleApprovedByName,s.agreedTotal != null ? (s.agreedTotal/100).toFixed(2) : ''])]
+    const csv = [['Receipt','WooCommerce order','Paid at (UTC)','Cashier','Shift','Payment method','External reference','Status','Gross GHS','Refunded GHS','Net GHS','Mode','Sale type','Buyer name','Wholesale approved by','Agreed wholesale total GHS','Buyer phone'],
+      ...rows.map(s => [s.number,s.wooOrderId || '',s.paidAt,s.cashierName,s.shiftId || '',s.paymentMethod,s.paymentReference,s.status,(s.total/100).toFixed(2),((s.refunded||0)/100).toFixed(2),((s.total-(s.refunded||0))/100).toFixed(2),config.mode,s.saleType,s.buyerName,s.wholesaleApprovedByName,s.agreedTotal != null ? (s.agreedTotal/100).toFixed(2) : '',s.buyerPhone])]
       .map(row => row.map(cell).join(',')).join('\r\n');
     audit(db, req.user.id, 'reports.export', `${rows.length} rows`);
     res.type('text/csv').attachment(`mansu-pos-${config.mode}-${now().slice(0,10)}.csv`).send(csv);

@@ -119,7 +119,7 @@ Set these lines and leave everything else as it is. The drop-in overrides the ga
 - `WOO_CONSUMER_KEY=` and `WOO_CONSUMER_SECRET=` from the **new Read/Write** key. Never reuse the pilot's key.
 - `POS_OWNER_APPROVAL_REFERENCE=` your reference from step 0.
 - `POS_OWNER_USERNAME=owner` and `POS_OWNER_PASSWORD=` your temporary password. This only takes effect if the ledger has no owner yet.
-- `POS_BUSINESS_NAME=`, `POS_BUSINESS_ADDRESS=`, `POS_BUSINESS_PHONE=`, plus `POS_BUSINESS_TAX_ID=` only if you have one.
+- `POS_BUSINESS_NAME=`, `POS_BUSINESS_ADDRESS=` (separate lines with `|`), `POS_BUSINESS_PHONE=` (separate several numbers with `/`), `POS_BUSINESS_EMAIL=`, plus `POS_BUSINESS_TAX_ID=` only if you have one. All print in the receipt header.
 - `POS_WEBSITE_HOLD_MINUTES=60`, matching WooCommerce's Hold stock setting.
 
 Save with Ctrl+O, Enter, then exit with Ctrl+X. Then:

@@ -100,12 +100,19 @@ test('demo checkout records all payment methods, reduces only demo stock, and is
   assert.equal(h.api.state.creates,0);
 });
 
-test('payment validation rejects insufficient cash, missing external reference, and full card numbers',async t=>{
+test('payment validation rejects insufficient cash and full card numbers, and accepts a missing optional reference',async t=>{
   const h=await harness(t);
   const sale=(await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),items:[{productId:7331,quantity:1}]}})).data.sale;
   assert.equal((await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'cash',confirmed:true,tendered:1}})).status,400);
-  assert.equal((await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'momo',confirmed:true}})).status,400);
   assert.equal((await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'card',confirmed:true,reference:'4111111111111111'}})).status,400);
+  assert.equal((await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'cheque',confirmed:true}})).status,400,'Unknown methods are still refused');
+  assert.equal((await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'momo',confirmed:false}})).status,400,'The confirmation tick is still required');
+  // Owner decision: the reference is optional, and MoMo/bank references may be long digit strings.
+  const paid=await h.request(`/sales/${sale.id}/pay`,{method:'POST',token:h.token,body:{method:'momo',confirmed:true,reference:'12345678901234567'}});
+  assert.equal(paid.status,200,JSON.stringify(paid.data));
+  const other=(await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),items:[{productId:7331,quantity:1}]}})).data.sale;
+  const noRef=await h.request(`/sales/${other.id}/pay`,{method:'POST',token:h.token,body:{method:'bank',confirmed:true}});
+  assert.equal(noRef.status,200,JSON.stringify(noRef.data));
 });
 
 test('overselling and unapproved live checkout are blocked',async t=>{
@@ -115,6 +122,26 @@ test('overselling and unapproved live checkout are blocked',async t=>{
   const live=await harness(t,'live',{POS_ALLOW_LIVE_WRITES:'false'});
   assert.equal((await live.request('/sales/prepare',{method:'POST',token:live.token,body:cart})).status,403);
   assert.equal(live.api.state.creates,0);
+});
+
+test('optional retail buyer name and phone are kept on the sale and the Woo billing record',async t=>{
+  const h=await harness(t,'staging');
+  const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),buyerName:'  Ama   Mensah ',buyerPhone:'024 123 4567'}});
+  assert.equal(prepared.status,201,JSON.stringify(prepared.data));
+  assert.equal(prepared.data.sale.buyerName,'Ama Mensah');
+  assert.equal(prepared.data.sale.buyerPhone,'0241234567');
+  assert.deepEqual(h.api.state.orders[0].billing,{first_name:'Ama Mensah',phone:'0241234567'});
+  const plain=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{idempotencyKey:randomUUID(),items:[{productId:10,variationId:11,quantity:2}]}});
+  assert.equal(plain.status,201,JSON.stringify(plain.data));
+  assert.equal(plain.data.sale.buyerPhone,'');
+  assert.equal(h.api.state.orders.at(-1).billing,undefined,'No buyer details, no billing block');
+  const intl=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{idempotencyKey:randomUUID(),items:[{productId:10,variationId:11,quantity:3}],buyerPhone:'+233 (24) 123-4567'}});
+  assert.equal(intl.status,201,JSON.stringify(intl.data));
+  assert.equal(intl.data.sale.buyerPhone,'+233241234567');
+  for(const bad of ['12345','call me','0241234567890123','024-ABC-4567']) {
+    const refused=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID(),buyerPhone:bad}});
+    assert.equal(refused.status,400,bad);
+  }
 });
 
 test('staging uses WooCommerce authoritative totals and records external payment without processing it',async t=>{
@@ -134,29 +161,35 @@ test('staging uses WooCommerce authoritative totals and records external payment
   assert.equal(h.api.state.creates,1);
 });
 
-test('first live trading scope is cash-only at the API even if a client posts MoMo/card',async t=>{
+test('live records cash, MoMo, bank transfer and card (owner decision) and refuses any other method',async t=>{
   const h=await harness(t,'live',{POS_ALLOW_LIVE_WRITES:'true',POS_OWNER_APPROVAL_REFERENCE:'written-owner-approval'});
   assert.equal(h.config.writesEnabled,true);
-  assert.deepEqual(h.config.paymentMethods,['cash']);
-  assert.deepEqual(readConfig({ POS_MODE: 'live', POS_PAYMENT_METHODS: 'cash,momo,card' }).paymentMethods,['cash'], 'No copied env setting can enable electronic payment recording in live mode.');
+  assert.deepEqual(h.config.paymentMethods,['cash','momo','bank','card']);
+  assert.deepEqual(readConfig({ POS_MODE: 'live', POS_PAYMENT_METHODS: 'cash,momo,card,cheque' }).paymentMethods,['cash','momo','bank','card'], 'No copied env setting can widen the recorded payment methods.');
   const session=await h.request('/session',{token:h.token});
   assert.equal(session.status,200);
-  assert.deepEqual(session.data.config.paymentMethods,['cash']);
-  const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID()}});
-  assert.equal(prepared.status,201,JSON.stringify(prepared.data));
-  for(const method of ['momo','card']) {
-    const blocked=await h.request(`/sales/${prepared.data.sale.id}/pay`,{method:'POST',token:h.token,body:{method,reference:'EXTERNAL-REF',confirmed:true}});
-    assert.equal(blocked.status,403);
-    assert.equal(blocked.data.code,'PAYMENT_METHOD_LOCKED');
-    assert.equal(h.api.state.updates,0,'No Woo payment write for a blocked method');
-    assert.equal(h.api.state.orders[0].status,'pending');
+  assert.deepEqual(session.data.config.paymentMethods,['cash','momo','bank','card']);
+  const codes={momo:'pos_momo',bank:'pos_bank',card:'pos_card'};
+  for(const method of ['momo','bank','card']) {
+    const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID()}});
+    assert.equal(prepared.status,201,JSON.stringify(prepared.data));
+    const refused=await h.request(`/sales/${prepared.data.sale.id}/pay`,{method:'POST',token:h.token,body:{method:'cheque',reference:'X',confirmed:true}});
+    assert.equal(refused.status,400,'Unknown methods are refused');
+    const paid=await h.request(`/sales/${prepared.data.sale.id}/pay`,{method:'POST',token:h.token,body:{method,reference:`${method.toUpperCase()}-REF`,confirmed:true}});
+    assert.equal(paid.status,200,JSON.stringify(paid.data));
+    assert.equal(paid.data.sale.status,'paid');
+    const order=h.api.state.orders.at(-1);
+    assert.equal(order.payment_method,codes[method]);
+    assert.equal(order.transaction_id,`${method.toUpperCase()}-REF`);
   }
+  const prepared=await h.request('/sales/prepare',{method:'POST',token:h.token,body:{...cart,idempotencyKey:randomUUID()}});
   const paid=await h.request(`/sales/${prepared.data.sale.id}/pay`,{method:'POST',token:h.token,body:{method:'cash',tendered:12000,confirmed:true}});
   assert.equal(paid.status,200,JSON.stringify(paid.data));
-  assert.equal(paid.data.sale.status,'paid');
-  assert.equal(h.api.state.orders[0].payment_method,'pos_cash');
+  assert.equal(h.api.state.orders.at(-1).payment_method,'pos_cash');
+  const updates=h.api.state.updates;
   const mistakenRetry=await h.request(`/sales/${prepared.data.sale.id}/pay`,{method:'POST',token:h.token,body:{method:'momo',reference:'EXTERNAL-REF',confirmed:true}});
-  assert.equal(mistakenRetry.status,403,'Even a paid sale cannot be re-labelled as MoMo');
+  assert.equal(mistakenRetry.data.sale.paymentMethod,'cash','A paid sale is never re-labelled under another method');
+  assert.equal(h.api.state.updates,updates,'No Woo write for a retry on a paid sale');
 });
 
 test('interrupted create can be reconciled without creating a duplicate order',async t=>{

@@ -29,6 +29,7 @@
     "test:pwa": "node tests/browser-pwa.mjs",
     "test:design": "node tests/browser-design.mjs",
     "test:a11y": "node tests/browser-a11y.mjs",
+    "test:regression": "npm run build && node scripts/run-regression.mjs",
     "backup": "node server/backup.js",
     "restore": "node server/restore.js",
     "restore-drill": "node server/restore-drill.js",
@@ -113,6 +114,7 @@
     "vite": "^8.3.8"
   },
   "overrides": {
-    "tar": "^8.0.5"
+    "tar": "^8.0.5",
+    "plist": "^5.0.1"
   }
 }

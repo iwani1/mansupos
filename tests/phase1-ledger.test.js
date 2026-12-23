@@ -28,15 +28,17 @@ function newLedger(t, mode = 'live', pilot = true) {
   return { dir, env, info, file: path.join(dir, `pos-${mode}.db`) };
 }
 
-// Model a real additive v8->v9 migration by undoing ONLY the v9 objects on a
-// freshly created isolated ledger. The v8 history/sales tables are untouched.
+// Model a real additive v8->v9 migration by undoing ONLY the v9 and v10
+// objects on a freshly created isolated ledger. The v8 history/sales tables
+// are otherwise untouched.
 function rewindToV8(file) {
   const db = new DatabaseSync(file);
   const triggers = ['audit_no_update','audit_no_delete','sale_events_no_update','sale_events_no_delete',
     'cash_movements_no_update','cash_movements_no_delete','closed_shift_no_cash_insert',
     'closed_shifts_no_update','closed_shifts_no_delete'];
   for (const trigger of triggers) db.exec(`DROP TRIGGER ${trigger}`);
-  db.exec(`DROP INDEX idx_sales_one_woo_order; DROP TABLE sale_events;
+  db.exec(`ALTER TABLE sales DROP COLUMN buyer_phone; DELETE FROM schema_migrations WHERE version=10;
+    DROP INDEX idx_sales_one_woo_order; DROP TABLE sale_events;
     DELETE FROM schema_migrations WHERE version=9;
     DELETE FROM app_meta WHERE key IN ('service_identity','ledger_uuid');
     UPDATE app_meta SET value='8' WHERE key='schema_version';`);
@@ -124,7 +126,7 @@ test('a v9 ledger missing an identity fails startup and preflight without silent
   assert.notEqual(failedPreflight.status, 0);
   assert.match(failedPreflight.stdout, /FAIL {2}POS ledger service identity.*v9 is missing/);
   const unchanged = inspectSnapshot(pilot.file);
-  assert.equal(unchanged.version, 9);
+  assert.equal(unchanged.version, SCHEMA_VERSION);
   assert.equal(unchanged.ledgerId, '');
   assert.equal(unchanged.service, 'live-pilot');
 });
@@ -145,7 +147,7 @@ test('new ledger gets its service identity before a later bootstrap error, and r
   assert.throws(() => openDatabase(readConfig(env)), /POS_OWNER_PASSWORD/);
   const before = inspectSnapshot(path.join(dir, 'pos-staging.db'));
   assert.equal(before.service, 'staging');
-  assert.equal(before.version, 9);
+  assert.equal(before.version, SCHEMA_VERSION);
   assert.ok(before.ledgerId);
   const db = openDatabase(readConfig({ ...env, POS_OWNER_PASSWORD: 'phase-one-fixture-secret-123' }));
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE role='owner'").get().n, 1);
@@ -228,7 +230,7 @@ test('a complete historical v8 staging backup restores in isolation and upgrades
   const recovered = run('recover-restored-owner', ['--confirm-restored-owner', 'fixture', privateFile], targetEnv);
   assert.equal(recovered.status, 0, recovered.stderr);
   const upgraded = openDatabase(readConfig(targetEnv));
-  assert.equal(upgraded.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, 9);
+  assert.equal(upgraded.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, SCHEMA_VERSION);
   assert.deepEqual({ ...upgraded.prepare("SELECT sale_type,buyer_id,woo_order_id FROM sales WHERE id='historic-trade'").get() },
     { sale_type: 'trade', buyer_id: buyerId, woo_order_id: 905 });
   assert.equal(upgraded.prepare('SELECT name FROM trade_buyers WHERE id=?').get(buyerId).name, 'Historic buyer');
@@ -592,6 +594,7 @@ test('preflight and restore reject incomplete v9 journals, columns and constrain
   for (const [name, damage] of [
     ['missing-events', 'DROP TABLE sale_events'],
     ['partial-sales', 'ALTER TABLE sales DROP COLUMN note'],
+    ['missing-v10-buyer-phone', 'ALTER TABLE sales DROP COLUMN buyer_phone'],
     ['partial-users', 'ALTER TABLE users DROP COLUMN password_hash'],
     ['missing-woo-unique', 'DROP INDEX idx_sales_one_woo_order'],
     ['missing-audit-trigger', 'DROP TRIGGER audit_no_delete'],
@@ -643,7 +646,7 @@ test('legacy live ledger needs explicit binding against an unchanged verified ba
   assert.equal(bound.status, 0, bound.stderr);
   assert.match(bound.stdout, /Bound reviewed legacy live-pilot ledger/);
   const upgraded = openDatabase(readConfig(pilot.env));
-  assert.equal(upgraded.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, 9);
+  assert.equal(upgraded.prepare('SELECT MAX(version) AS v FROM schema_migrations').get().v, SCHEMA_VERSION);
   assert.equal(upgraded.prepare("SELECT value FROM app_meta WHERE key='service_identity'").get().value, 'live-pilot');
   assert.ok(upgraded.prepare("SELECT id FROM audit WHERE action='ledger.identity_bound'").get());
   upgraded.close();

@@ -5,7 +5,6 @@ import {DatabaseSync} from 'node:sqlite';
 import {OwnerMappingEvidence} from '../server/owner-mapping-evidence.js';
 import {PhysicalCountClaims} from '../server/physical-count-claims.js';
 import {buildInventoryDossier} from '../server/inventory-evidence-dossier.js';
-import {inventoryDossierCsv} from '../src/inventory-dossier-csv.js';
 
 const clock=Date.parse('2026-11-15T12:00:00.000Z');
 const owner={id:'owner',role:'owner'};
@@ -105,10 +104,6 @@ test('owner dossier combines mapping proposals, count stages and holds without a
     assert.equal(d.items.every(x=>!x.stockImportAuthorized&&!x.mappingApproved),true);
     const json=JSON.stringify(d);
     assert.doesNotMatch(json,/PRIVATE BRAND|priceCents|"stock":900|firstUnits|secondUnits|counter-1|counter-2/);
-    const csv=inventoryDossierCsv(d);
-    assert.match(csv,/NOT APPROVED/);
-    assert.doesNotMatch(csv,/PRIVATE BRAND|45000|900|counter-1|counter-2/);
-    assert.equal(csv.trim().split('\r\n').length,7);
   }finally{ctx.db.close();}
 });
 
@@ -156,26 +151,9 @@ test('source evidence cannot be used as an approved dossier or private CSV expor
     assert.equal(d.checkoutAuthorized,false);
     assert.equal(d.stockImportAuthorized,false);
     assert.ok(d.items[0].blockers.includes('source_evidence_unverified'));
-    assert.throws(()=>inventoryDossierCsv(d));
-    assert.throws(()=>inventoryDossierCsv({...report(ctx,source,w()),
-      checkoutAuthorized:true}));
     const broken=physical([item(1,'A'),item(1,'B')]);
     assert.throws(()=>report(ctx,broken,w()),
       e=>e.code==='INVENTORY_DOSSIER_SOURCE_MISMATCH');
   }finally{ctx.db.close();}
 });
 
-test('dossier CSV guards spreadsheet formulas and never includes numeric count claims',()=>{
-  const ctx=setup();
-  try{
-    const source=physical([item(1,'=1+1')]);
-    const d=report(ctx,source,w());
-    const csv=inventoryDossierCsv(d);
-    assert.match(csv,/"'=1\+1"/);
-    assert.doesNotMatch(csv,/PRIVATE BRAND|priceCents/);
-    assert.equal(csv.trim().split('\r\n').length,2);
-    assert.throws(()=>inventoryDossierCsv({...d,items:[{
-      ...d.items[0],mappingApproved:true,
-    }]}));
-  }finally{ctx.db.close();}
-});

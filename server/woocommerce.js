@@ -92,8 +92,8 @@ export class WooCommerce {
     return { data, total, pages: Math.max(1, Number.isSafeInteger(reportedPages) ? reportedPages : 1, minimumPages),
       paginationKnown, totalKnown: totalHeader !== null && Number.isSafeInteger(total) && total >= 0 };
   }
-  async products(page = 1) { return this.request('products', { query: { page, per_page: 100, status: 'publish', orderby: 'date', order: 'desc' } }); }
-  async variations(productId, page = 1) { return this.request(`products/${productId}/variations`, { query: { page, per_page: 100 } }); }
+  async products(page = 1, fields) { return this.request('products', { query: { page, per_page: 100, status: 'publish', orderby: 'date', order: 'desc', _fields: fields } }); }
+  async variations(productId, page = 1, fields) { return this.request(`products/${productId}/variations`, { query: { page, per_page: 100, _fields: fields } }); }
   async product(id) { return (await this.request(`products/${id}`)).data; }
   async variation(productId, id) { return (await this.request(`products/${productId}/variations/${id}`)).data; }
   async order(id) { return (await this.request(`orders/${id}`)).data; }
@@ -200,6 +200,11 @@ export function mapVariation(v, p) {
     purchasable: v.purchasable !== false && v.price !== '' && v.price != null,
   };
 }
+// The catalogue reload asks Woo only for the fields mapProduct/mapVariation
+// read. Woo then skips building descriptions, meta and the rest, which makes
+// each of the ~1,700 requests for a large store much lighter.
+export const CATALOG_PRODUCT_FIELDS = 'id,name,type,sku,price,images,categories,permalink,manage_stock,stock_quantity,stock_status,backorders,backorders_allowed,purchasable,sold_individually';
+export const CATALOG_VARIATION_FIELDS = 'id,sku,attributes,price,image,manage_stock,stock_quantity,stock_status,backorders,backorders_allowed,purchasable';
 // Run async jobs with a small concurrency limit, keeping results in order.
 async function pooled(items, limit, work) {
   const results = new Array(items.length);
@@ -213,13 +218,15 @@ async function pooled(items, limit, work) {
 // A large store (1,500+ products) needs one variations request per variable
 // product. Fetch pages and variations a few at a time so a full catalogue
 // load takes seconds-to-minutes instead of many minutes, without flooding Woo.
-export async function fetchLiveCatalog(api, { maxPages = 100, concurrency = 6 } = {}) {
+// Kept low: 8 at a time pinned 8 PHP workers on shared hosting and the host
+// treated it as a DDoS (2026-12-22).
+export async function fetchLiveCatalog(api, { maxPages = 100, concurrency = 3 } = {}) {
   let unsupported = 0;
   let complete = true;
-  const first = await api.products(1);
+  const first = await api.products(1, CATALOG_PRODUCT_FIELDS);
   const lastPage = Math.min(first.pages, maxPages);
   if (first.pages > maxPages) complete = false;
-  const rest = await pooled(Array.from({ length: Math.max(0, lastPage - 1) }, (_, i) => i + 2), concurrency, page => api.products(page));
+  const rest = await pooled(Array.from({ length: Math.max(0, lastPage - 1) }, (_, i) => i + 2), concurrency, page => api.products(page, CATALOG_PRODUCT_FIELDS));
   const raws = [first, ...rest].flatMap(result => result.data);
   const products = [];
   const variable = [];
@@ -231,7 +238,7 @@ export async function fetchLiveCatalog(api, { maxPages = 100, concurrency = 6 } 
   }
   await pooled(variable, concurrency, async ([p, raw]) => {
     for (let vPage = 1; vPage <= maxPages; vPage++) {
-      const variations = await api.variations(p.id, vPage);
+      const variations = await api.variations(p.id, vPage, CATALOG_VARIATION_FIELDS);
       p.variations.push(...variations.data.map(v => mapVariation(v, raw)));
       if (vPage >= variations.pages) break;
       if (vPage === maxPages) complete = false;

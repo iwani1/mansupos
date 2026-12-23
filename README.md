@@ -63,6 +63,7 @@ npm run test:browser     # isolated demo, real-data workspace, guarded workflows
 npm run test:pwa         # install/offline + responsive navigation, isolated production-built demo on port 3000
 npm run test:design      # counter/mobile layout and mocked visual-state checks
 npm run test:a11y        # axe WCAG A/AA + best-practice scans; expects port 3000
+npm run test:regression  # builds, starts its own throwaway demo + local staging servers, runs 90 cross-cutting checks and device/keyboard checkouts
 npm run lint             # ESLint
 npm run backup           # consistent SQLite backup + integrity check
 ```

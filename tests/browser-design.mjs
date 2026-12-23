@@ -188,6 +188,9 @@ try {
 
   await page.locator('.product-card').filter({ hasText: sample.mixed }).click();
   await page.getByRole('heading', { name: 'Choose an option' }).waitFor();
+  // No option is pre-selected when several can be sold (DESIGN.md); the cashier picks one.
+  if (await page.locator('.variant-modal .size-options button[aria-pressed="true"]').count() || await page.locator('.variant-modal .button.primary').isEnabled()) throw new Error('An option was chosen for the cashier.');
+  await page.locator('.variant-modal .size-options button:not([disabled])').first().click();
   if (!(await page.locator('.variant-modal .button.primary').innerText()).includes('GH₵0.00')) throw new Error('Zero-priced option did not show its actual price.');
   await page.locator('.variant-modal .button.primary').click();
   if (!(await page.locator('.cart-item').innerText()).includes('Color: Red · Size: L')) throw new Error('Multi-attribute option is mislabeled in the cart.');
@@ -277,6 +280,7 @@ try {
   await sharedCard.click();
   const modal = page.locator('.variant-modal');
   if (!(await modal.locator('.size-options button').first().innerText()).includes('3 available · shared across options')) throw new Error('Shared availability is not labelled in the option picker.');
+  await modal.locator('.size-options button').first().click();
   await modal.getByLabel('Increase quantity').click();
   await modal.locator('.button.primary').click(); // 2 of parent pool
   await sharedCard.click();

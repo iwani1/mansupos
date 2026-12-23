@@ -168,6 +168,19 @@ test('a stock count refuses to overwrite a quantity that changed while counting'
   assert.equal(h.api.state.untracked.manage, true);
 });
 
+test('every line of a stock count is written, whatever order the options are listed in', async t => {
+  const h = await harness(t);
+  // Option 22 at position 0 and option 21 at position 1 once shared one key.
+  const res = await h.request('/inventory/count', { method: 'POST', token: h.token, body: { key: randomUUID(), lines: [
+    { productId: 20, variationId: 22, counted: 7, expectedStock: null, enableTracking: true },
+    { productId: 20, variationId: 21, counted: 3, expectedStock: 1 },
+  ] } });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.deepEqual(res.data.results.map(r => [r.variationId, r.ok, r.movement?.variationId, r.movement?.after]), [[22, true, 22, 7], [21, true, 21, 3]]);
+  assert.equal(h.api.state.untracked.stock, 7);
+  assert.equal(h.api.state.option.stock, 3, 'the second line reached WooCommerce');
+});
+
 test('an unconfirmed Woo write is recorded as uncertain and blocks a blind retry', async t => {
   const h = await harness(t);
   const key = randomUUID();
@@ -178,6 +191,28 @@ test('an unconfirmed Woo write is recorded as uncertain and blocks a blind retry
   const retry = await adjust(h, { key, productId: 10, type: 'receive', quantity: 1, reason: 'delivery' });
   assert.equal(retry.status, 409);
   assert.equal(retry.data.code, 'INVENTORY_UNCERTAIN');
+  assert.match(retry.data.error, /would have set 5, and WooCommerce now shows 4/);
+});
+
+test('a retry confirms an unconfirmed write that did reach WooCommerce, without writing again', async t => {
+  const h = await harness(t);
+  const key = randomUUID();
+  // The write lands but the reply is lost.
+  const original = h.api.updateProduct;
+  h.api.updateProduct = async (id, body) => { await original(id, body); throw new RemoteError('connection reset', 502, true); };
+  const failed = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(failed.data.code, 'INVENTORY_UNCERTAIN');
+  assert.equal(h.api.state.simple.stock, 6);
+  h.api.updateProduct = original;
+  const writes = h.api.state.writes.length;
+  const retry = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(retry.status, 200, JSON.stringify(retry.data));
+  assert.equal(retry.data.movement.confirmedOnRetry, true);
+  assert.equal(retry.data.movement.after, 6);
+  assert.equal(h.api.state.writes.length, writes, 'nothing written twice');
+  assert.equal(h.api.state.simple.stock, 6);
+  const again = await adjust(h, { key, productId: 10, type: 'receive', quantity: 2, reason: 'delivery' });
+  assert.equal(again.data.replayed, true);
 });
 
 test('owners can change retail prices on WooCommerce; managers and cashiers cannot', async t => {
@@ -262,4 +297,91 @@ test('a slow WooCommerce catalogue never holds a screen request past the proxy t
   assert.equal(shown.products[0].stock, 3);
   restarted.patchLine(1, 0, { stock: 7 });
   assert.equal(restarted.cache.products[0].stock, 7, 'a confirmed stock-control write shows at once');
+});
+
+test('an idle till keeps its catalogue warm, and a failed refresh reports its reason', async t => {
+  const { Catalog } = await import('../server/catalog.js');
+  const { openDatabase } = await import('../server/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mansu-warm-catalog-'));
+  const config = readConfig({ ...tradingEnv, NODE_ENV: 'test', POS_PUBLIC_ORIGIN: '', POS_DATA_DIR: dir });
+  const db = openDatabase(config);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let calls = 0;
+  let fail = false;
+  const api = {
+    async products() { calls++; if (fail) throw new RemoteError('The store could not be reached.', 502); return { data: [{ id: 1, name: 'Tee', type: 'simple', sku: 'T', price: '10.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }], pages: 1, total: 1 }; },
+    async variations() { return { data: [], pages: 1 }; },
+  };
+  const warnings = [];
+  const catalog = new Catalog(db, api, config, { warn: entry => warnings.push(entry) });
+  await catalog.warm();
+  assert.equal(calls, 1, 'no saved copy: warm loads it');
+  assert.equal(catalog.warm(), null, 'a fresh copy is not reloaded');
+  catalog.cache = { ...catalog.cache, fetchedAt: new Date(Date.now() - 6 * 60000).toISOString() };
+  await catalog.warm();
+  assert.equal(calls, 2, 'a copy older than five minutes is refreshed before it can go stale');
+  fail = true;
+  const shown = await catalog.get(true);
+  assert.equal(shown.stale, true);
+  assert.equal(shown.refreshFailed, true);
+  assert.match(shown.failureReason, /could not be reached/);
+  assert.equal(warnings.at(-1).msg, 'catalog.refresh_failed');
+});
+
+test('a slow reload of an older saved copy keeps selling open, up to an hour, unless the last reload failed', async t => {
+  const { Catalog } = await import('../server/catalog.js');
+  const { openDatabase } = await import('../server/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mansu-behind-catalog-'));
+  const config = readConfig({ ...tradingEnv, NODE_ENV: 'test', POS_PUBLIC_ORIGIN: '', POS_DATA_DIR: dir });
+  const db = openDatabase(config);
+  t.after(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let release;
+  const api = {
+    async products() { await new Promise(r => { release = r; }); return { data: [{ id: 1, name: 'Tee', type: 'simple', sku: 'T', price: '10.00', manage_stock: true, stock_quantity: 3, stock_status: 'instock', backorders: 'no', purchasable: true }], pages: 1, total: 1 }; },
+    async variations() { return { data: [], pages: 1 }; },
+  };
+  const catalog = new Catalog(db, api, config, { info() {}, warn() {} });
+  const saved = { products: [{ id: 1, name: 'Tee', type: 'simple', price: 1000, stock: 3, variations: [] }], source: 'woocommerce', complete: true, isDemo: false, stale: false };
+  const minutesOld = m => new Date(Date.now() - m * 60000).toISOString();
+  catalog.cache = { ...saved, fetchedAt: minutesOld(20) };
+  let shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.refreshing, true);
+  assert.equal(shown.behind, true);
+  assert.equal(shown.stale, false, 'a 20-minute-old copy still being reloaded does not block checkout');
+  assert.equal(shown.error, undefined);
+  catalog.cache = { ...saved, fetchedAt: minutesOld(70) };
+  shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.stale, true, 'past an hour the copy is not current');
+  assert.match(shown.error, /out of date/);
+  catalog.cache = { ...saved, fetchedAt: minutesOld(20) };
+  catalog.lastError = new Error('The store could not be reached.');
+  shown = await catalog.get(false, { maxWaitMs: 50 });
+  assert.equal(shown.stale, true, 'after a failed reload an older copy stays blocked');
+  release();
+  await catalog.refreshing;
+});
+
+test('the catalogue reload requests every WooCommerce field the till reads, and only those', async () => {
+  const { mapProduct, mapVariation, fetchLiveCatalog, CATALOG_PRODUCT_FIELDS, CATALOG_VARIATION_FIELDS } = await import('../server/woocommerce.js');
+  const tracked = (raw, seen) => new Proxy(raw, { get(target, key) { if (typeof key === 'string') seen.add(key); return target[key]; } });
+  const productKeys = new Set(), variationKeys = new Set();
+  for (const manage of [true, false, null]) {
+    const parent = { id: 5, name: 'Dress', type: 'variable', sku: 'D', price: '380.00', images: [{ src: 'https://x/a.jpg' }], categories: [{ name: 'Dresses' }],
+      permalink: 'https://x/d', manage_stock: manage, stock_quantity: 4, stock_status: 'instock', backorders: 'no', backorders_allowed: false, purchasable: true, sold_individually: false };
+    const p = tracked(parent, productKeys);
+    mapProduct(p);
+    for (const vManage of [true, false, 'parent', null]) {
+      mapVariation(tracked({ id: 9, sku: 'D-2XL', attributes: [{ name: 'size', option: '2XL' }], price: '380.00', image: { src: 'https://x/b.jpg' },
+        manage_stock: vManage, stock_quantity: 1, stock_status: 'instock', backorders: '', purchasable: true }, variationKeys), p);
+    }
+  }
+  const asked = list => new Set(list.split(','));
+  for (const key of productKeys) assert.ok(asked(CATALOG_PRODUCT_FIELDS).has(key), `product field ${key} must be requested`);
+  for (const key of variationKeys) assert.ok(asked(CATALOG_VARIATION_FIELDS).has(key), `variation field ${key} must be requested`);
+  const calls = [];
+  await fetchLiveCatalog({
+    async products(page, fields) { calls.push(['products', fields]); return { data: [{ id: 5, type: 'variable', name: 'Dress', price: '1' }], pages: 1 }; },
+    async variations(id, page, fields) { calls.push(['variations', fields]); return { data: [], pages: 1 }; },
+  });
+  assert.deepEqual(calls, [['products', CATALOG_PRODUCT_FIELDS], ['variations', CATALOG_VARIATION_FIELDS]]);
 });

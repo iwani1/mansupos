@@ -7,6 +7,7 @@
 .po-modal.modal-wide{max-width:900px}
 .po-picker{position:relative;display:grid;gap:6px}
 .po-picker .search-field{max-width:none}
+.form-stack .po-picker label.search-field{flex-direction:row;align-items:center;gap:10px}
 .po-matches{display:grid;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface)}
 .po-matches button{display:grid;gap:2px;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);min-height:44px}
 .po-matches button:last-child{border-bottom:0}
