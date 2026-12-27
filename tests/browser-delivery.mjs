@@ -74,6 +74,8 @@ try {
   await button('Complete demo sale', dialog).click();
   await page.getByRole('heading', { name: 'Sale receipt' }).waitFor();
   await printed('paid receipt');
+  // The app tells the till only after the receipt is painted.
+  await page.waitForFunction(() => window.__till.length >= 2);
   const till = await page.evaluate(() => window.__till);
   assert.equal(till.length, 2); assert.notEqual(till[0][0], till[1][0], 'the slip does not use up the receipt: drawer and auto-print still work');
   assert.equal(till[1][1], 'cash');
