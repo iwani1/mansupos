@@ -26,6 +26,7 @@ Search (flex, 40px; 48px on phones and touch) → status select → channel sele
 - Rows are 56px because the first cell has two lines (MASTER says 48px for single-line rows).
 - The whole row opens Order details; buttons inside the row keep their own action. Keyboard users use the Details button.
 - Row actions follow MASTER's interim pattern: Receipt / Record payment / Reconcile (secondary), View quote and Details (quiet), Cancel unpaid order (danger icon → confirm dialog "Cancel this unpaid order?" with "Keep order" / "Cancel order").
+- Out for delivery (sent with Payment on delivery): Record payment, Delivery slip (secondary), and for owners and managers Cancel (danger icon → "Did the goods come back unpaid?"). Payment column shows "Payment on delivery"; the status is amber. While any are out, an info notice above the table gives the count and the amount to collect; they are not part of the unsettled count.
 - Record payment stays secondary: several unpaid rows must not each carry a magenta button; the amber status already marks them.
 
 ## Order details dialog

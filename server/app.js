@@ -12,7 +12,7 @@ import { WholesalePrices, priceInputSchema, priceRemovalSchema } from './wholesa
 import { InStoreService, inStoreSaleSchema, inStoreCountSchema } from './instore.js';
 import { OfflineReservations } from './offline-reservations.js';
 import { DesktopSyncService } from './desktop-sync.js';
-import { SalesService, prepareSchema, paymentSchema } from './sales.js';
+import { SalesService, prepareSchema, paymentSchema, deliverySchema } from './sales.js';
 import { OnlineSalesService } from './online-sales.js';
 import { OnlineBridgeClient } from './online-bridge-client.js';
 import { ledgerInfo } from './ledger-identity.js';
@@ -1106,6 +1106,11 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
     const payment = paymentSchema.parse(req.body);
     if (online && !online.isOnline(req.params.id)) throw new AppError('An older Woo order cannot use the reservation bridge. Review it separately.', 409, 'RECONCILIATION_REQUIRED');
     res.json({ sale: await (online ? online.collectAndConfirm(req.user, req.params.id, payment) : sales.complete(req.user, req.params.id, payment)) });
+  });
+  // Goods leave now, the customer pays on arrival. /pay records the money later.
+  app.post('/api/sales/:id/pay-on-delivery', auth, sensitiveLimit, async (req, res) => {
+    const input = deliverySchema.parse(req.body);
+    res.json({ sale: await sales.sendForDelivery(req.user, req.params.id, input) });
   });
   app.get('/api/sales/:id/online-status', auth, async (req, res) => {
     if (!online) throw new AppError('Local online bridge is disabled.', 403, 'CHECKOUT_LOCKED');

@@ -3,14 +3,18 @@ import { AppError, now } from './errors.js';
 import { audit, saleView } from './db.js';
 import { validateAvailability } from './catalog.js';
 import { ShiftService } from './shifts.js';
+import { payOnDeliveryAllowed } from './config.js';
 import { normalizeItems, normalizePhone } from './sale-inputs.js';
 import { localTransaction, saleEvent } from './sale-events.js';
 
-export { prepareSchema, paymentSchema, normalizeItems } from './sale-inputs.js';
+export { prepareSchema, paymentSchema, deliverySchema, normalizeItems } from './sale-inputs.js';
 const methodNames = { cash: 'Cash', momo: 'Mobile Money (external)', bank: 'Bank transfer (external)', card: 'Card (external terminal)' };
 const methodCodes = { cash: 'pos_cash', momo: 'pos_momo', bank: 'pos_bank', card: 'pos_card' };
 const money = value => Math.round(Number(value || 0) * 100);
 export const isSettled = status => ['paid', 'partially_refunded', 'refunded'].includes(status);
+// Goods are out with the customer and unpaid. Never counted as a sale until
+// the money is recorded.
+export const ON_DELIVERY = 'pay_on_delivery';
 const RECOVERY_WINDOW_MS = 15 * 60000;
 
 const sha256 = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -212,6 +216,12 @@ export class SalesService {
       }
     }
   }
+  // 'started' before the remote write, 'confirmed' once WooCommerce holds the
+  // order for delivery. The journal survives an interrupted response.
+  deliveryStage(id) {
+    const seen = this.db.prepare("SELECT MAX(event='delivery.confirmed') AS confirmed FROM sale_events WHERE sale_id=? AND event IN ('delivery.started','delivery.confirmed')").get(id).confirmed;
+    return seen == null ? null : seen ? 'confirmed' : 'started';
+  }
   get(id, user) {
     const row = this.db.prepare('SELECT * FROM sales WHERE id=?').get(id);
     if (!row) throw new AppError('Sale not found.', 404);
@@ -242,6 +252,9 @@ export class SalesService {
     // banner never says "nothing waiting" because an older one is not loaded.
     const unsettled = this.db.prepare(`SELECT COUNT(*) AS n FROM sales WHERE status IN ('creating','awaiting_payment','needs_reconciliation')
       ${user.role === 'cashier' ? 'AND cashier_id=?' : ''}`).get(...(user.role === 'cashier' ? [user.id] : [])).n;
+    // Goods out with customers and the money still owed for them.
+    const onDelivery = this.db.prepare(`SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS total FROM sales WHERE status='${ON_DELIVERY}'
+      ${user.role === 'cashier' ? 'AND cashier_id=?' : ''}`).get(...(user.role === 'cashier' ? [user.id] : []));
     // Search runs over every sale, not just the loaded page: receipt or Woo
     // order number, buyer, phone, staff, payment reference or product name.
     const text = String(q || '').trim().slice(0, 80);
@@ -262,7 +275,7 @@ export class SalesService {
     const hasMore = rows.length > safeLimit;
     const page = rows.slice(0, safeLimit);
     const last = page.at(-1);
-    return { sales: page.map(saleView), unsettled, hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
+    return { sales: page.map(saleView), unsettled, onDelivery: { ...onDelivery }, hasMore, nextCursor: hasMore && last ? Buffer.from(JSON.stringify({ createdAt: last.created_at, id: last.id })).toString('base64url') : null };
   }
   async exclusive(key, fn) {
     if (this.locks.has(key)) throw new AppError('This sale is already being processed. Please wait.', 409, 'SALE_BUSY');
@@ -324,6 +337,7 @@ export class SalesService {
       throw new AppError('WooCommerce returned an invalid order/refund total. Review the order.', 409, 'RECONCILIATION_REQUIRED');
     }
     const paid = remotePaid(order);
+    const delivery = this.deliveryStage(row.id);
     const currency = order.currency || '';
     let status;
     let error = null;
@@ -338,6 +352,13 @@ export class SalesService {
       }
     } else if (['cancelled', 'trash', 'failed'].includes(order.status)) {
       status = 'cancelled';
+    } else if (order.status === 'on-hold' && !remotePaidAt(order) && delivery) {
+      // This POS put the order on hold itself: WooCommerce has taken the stock
+      // and the customer pays on delivery. Any other on-hold order is reviewed.
+      status = ON_DELIVERY;
+    } else if (order.status === 'pending' && !remotePaidAt(order) && delivery === 'confirmed') {
+      status = 'needs_reconciliation';
+      error = 'This order is out for delivery, but WooCommerce was set back to pending payment, which returns its items to stock. Set it to On hold in WooCommerce, then reconcile.';
     } else if (order.status === 'pending' && !remotePaidAt(order)) {
       status = 'awaiting_payment';
     } else {
@@ -422,19 +443,21 @@ export class SalesService {
         status, remoteStatus: ['pending', 'processing', 'completed', 'refunded', 'cancelled', 'failed', 'trash'].includes(order.status) ? order.status : 'other',
         remoteTotalCents: total, remoteCurrency: /^[A-Z]{3}$/.test(currency) ? currency : 'invalid',
       } });
+      if (status === ON_DELIVERY && delivery !== 'confirmed') saleEvent(this.db, row.id, 'delivery.confirmed', actorId, { wooOrderId: Number(order.id), amountCents: total });
       if (refunded > row.refunded) saleEvent(this.db, row.id, 'refund.observed', actorId, { wooOrderId: Number(order.id), amountCents: refunded - row.refunded,
         details: { totalRefundedCents: refunded, originalShiftId: row.shift_id || null, cashPayoutUnverified: row.payment_method === 'cash' } });
       if (refunded < row.refunded && changed) saleEvent(this.db, row.id, 'refund.decreased_remotely', actorId, { wooOrderId: Number(order.id),
         details: { remoteRefundedCents: refunded, preservedRefundedCents: row.refunded } });
     });
-    if (paid || isSettled(status)) this.catalog.invalidate();
+    // Woo stock moves when an order is paid, sent out unpaid, or comes back.
+    if (paid || isSettled(status) || status !== row.status && [status, row.status].includes(ON_DELIVERY)) this.catalog.invalidate();
     return this.get(row.id, { role: 'owner' });
   }
   async recoverExisting(user, existing) {
     if (this.config.mode === 'demo') throw new AppError('This demo checkout needs review before another attempt.', 409, 'RECONCILIATION_REQUIRED');
     try {
       const recovered = await this.reconcile(user, existing.id);
-      if (recovered.status === 'awaiting_payment' || isSettled(recovered.status)) return recovered;
+      if (['awaiting_payment', ON_DELIVERY].includes(recovered.status) || isSettled(recovered.status)) return recovered;
       if (recovered.status === 'cancelled') throw new AppError('The previous checkout was cancelled. Start a new sale.', 409, 'CHECKOUT_CLOSED');
       throw new AppError('This sale needs reconciliation before another attempt.', 409, 'RECONCILIATION_REQUIRED');
     } catch (error) {
@@ -473,8 +496,13 @@ export class SalesService {
       throw new AppError('Too many recent WooCommerce orders to confirm the last unit is free. Check WooCommerce before selling it.', 409, 'LAST_UNIT_UNVERIFIED');
     }
     const open = new Set(['pending', 'on-hold', 'checkout-draft']);
+    // Our own pay-on-delivery orders already lowered the stock count, so they
+    // do not hold any of the units still shown.
+    const outForDelivery = new Set(this.db.prepare(`SELECT woo_order_id AS id FROM sales WHERE woo_order_id IS NOT NULL
+      AND EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='delivery.started')`).all().map(row => Number(row.id)));
     for (const order of result.data) {
       if (!open.has(order.status) || Number(order.id) === Number(excludeOrderId)) continue;
+      if (order.status === 'on-hold' && outForDelivery.has(Number(order.id))) continue;
       for (const item of order.line_items || []) {
         for (const [key, line] of lastUnits) {
           const [productId, variationId] = key.split(':').map(Number);
@@ -509,7 +537,7 @@ export class SalesService {
       if (existing) {
         this.assertLegacySale(existing.id);
         if (existing.fingerprint !== hash || existing.cashier_id !== user.id) throw new AppError('This checkout key belongs to a different cart.', 409);
-        if (existing.status === 'awaiting_payment' || isSettled(existing.status)) return saleView(existing);
+        if (['awaiting_payment', ON_DELIVERY].includes(existing.status) || isSettled(existing.status)) return saleView(existing);
         if (['cancelled', 'failed'].includes(existing.status)) throw new AppError('The previous checkout is closed. Adjust the cart to start a new sale.', 409, 'CHECKOUT_CLOSED');
         return this.recoverExisting(user, existing);
       }
@@ -619,6 +647,87 @@ export class SalesService {
     // so simultaneous submissions cannot race past the pending-order check.
     return saleType === 'wholesale' ? this.exclusive(`wholesale-cart:${cartSignature}`, prepareOrder) : prepareOrder();
   }
+  // The shift the sale was rung up on must still be open to finish it there.
+  requireSaleShift(row) {
+    if (!this.config.requireShift || this.config.mode === 'demo') return;
+    const shift = row.shift_id ? this.db.prepare('SELECT status FROM shifts WHERE id=?').get(row.shift_id) : null;
+    if (!shift || shift.status !== 'open') throw new AppError('The shift for this sale is closed. Ask an owner to review it before recording payment.', 409, 'SHIFT_CLOSED');
+  }
+  moveDemoStock(row, direction) {
+    for (const item of JSON.parse(row.items_json)) {
+      const key = `${item.productId}:${item.variationId || 0}`;
+      const stock = this.db.prepare('SELECT stock FROM demo_stock WHERE line_key=?').get(key);
+      if (!stock || (direction < 0 && stock.stock < item.quantity)) throw new AppError(`Demo stock changed for ${item.name}. Prepare a new sale.`, 409);
+      this.db.prepare('UPDATE demo_stock SET stock=stock+? WHERE line_key=?').run(direction * item.quantity, key);
+    }
+  }
+  // Payment on delivery: the goods leave now and the money comes later. The
+  // Woo order goes ON HOLD, which takes its items out of stock but, unlike
+  // Processing, does not stamp the order as paid. Nothing is counted as a sale
+  // here; complete() records the real payment when the money arrives.
+  async sendForDelivery(user, id, input) {
+    return this.exclusive(`sale:${id}`, async () => {
+      const row = this.get(id, user);
+      this.assertLegacySale(id);
+      if (row.status === ON_DELIVERY) return saleView(row);
+      if (!payOnDeliveryAllowed(this.config)) throw new AppError('Payment on delivery is not available on this POS.', 403, 'PAYMENT_METHOD_LOCKED');
+      if (this.config.mode !== 'demo' && !this.config.writesEnabled) throw new AppError('Checkout writes are locked. Do not release goods.', 403, 'CHECKOUT_LOCKED');
+      if (row.sale_type !== 'retail') throw new AppError('Payment on delivery is for retail sales. Wholesale goods leave only after full payment.', 403, 'PAYMENT_METHOD_LOCKED');
+      if (row.status !== 'awaiting_payment' || row.payment_method) throw new AppError('This sale cannot be sent out for payment on delivery. Reconcile or review it first.', 409, 'RECONCILIATION_REQUIRED');
+      this.requireSaleShift(row);
+      const buyerPhone = normalizePhone(input.buyerPhone);
+      const buyerName = input.buyerName.replace(/\s+/g, ' ');
+      // A second try replaces the address of the first instead of adding one.
+      const note = [String(row.note || '').replace(/(?: · )?Deliver to: .*$/s, ''), input.address && `Deliver to: ${input.address}`].filter(Boolean).join(' · ');
+      const saveCustomer = () => this.db.prepare('UPDATE sales SET buyer_name=?,buyer_phone=?,note=?,updated_at=? WHERE id=?').run(buyerName, buyerPhone, note, now(), id);
+      if (this.config.mode === 'demo') {
+        localTransaction(this.db, () => {
+          this.moveDemoStock(row, -1);
+          saveCustomer();
+          this.db.prepare('UPDATE sales SET status=?,error=NULL WHERE id=?').run(ON_DELIVERY, id);
+          saleEvent(this.db, id, 'delivery.started', user.id);
+          saleEvent(this.db, id, 'delivery.confirmed', user.id, { amountCents: row.total, details: { mode: 'demo' } });
+          audit(this.db, user.id, 'sale.sent_for_delivery', id);
+        });
+        return saleView(this.get(id, user));
+      }
+      // Until 'delivery.started' nothing has changed anywhere, so a failure
+      // here leaves the sale payable and it can simply be tried again.
+      let current;
+      try { current = await this.api.order(row.woo_order_id); } catch { throw new AppError('Could not read the WooCommerce order. Nothing was changed; keep the goods and try again.', 503, 'DELIVERY_NOT_STARTED'); }
+      this.assertRemoteIdentity(row, current);
+      if (current.status !== 'pending' || remotePaidAt(current) || current.currency !== this.config.currency ||
+          cents(current.total) !== row.total || retailOrderProblem(row, current)) {
+        this.saveRemote(row, current, user.id);
+        throw new AppError('The WooCommerce order changed after this sale was prepared. Keep the goods and reconcile the sale first.', 409, 'RECONCILIATION_REQUIRED');
+      }
+      const lines = await this.catalog.fresh(JSON.parse(row.items_json).map(i => ({ productId: i.productId, variationId: i.variationId, quantity: i.quantity })));
+      validateAvailability(lines);
+      await this.assertNoOpenHolds(lines, row.woo_order_id);
+      localTransaction(this.db, () => {
+        saveCustomer();
+        saleEvent(this.db, id, 'delivery.started', user.id, { wooOrderId: row.woo_order_id, amountCents: row.total, details: { shiftId: row.shift_id || null } });
+      });
+      try {
+        const order = await this.api.updateOrder(row.woo_order_id, {
+          status: 'on-hold', payment_method: 'cod', payment_method_title: 'Payment on delivery',
+          billing: { ...(buyerName ? { first_name: buyerName } : {}), phone: buyerPhone }, customer_note: note,
+        });
+        const saved = this.saveRemote(this.get(id, user), order, user.id);
+        if (saved.status !== ON_DELIVERY) throw new AppError(saved.error || 'WooCommerce did not put the order on hold.', 409, 'RECONCILIATION_REQUIRED');
+        audit(this.db, user.id, 'sale.sent_for_delivery', id);
+        return saleView(saved);
+      } catch (error) {
+        const latest = this.get(id, user);
+        localTransaction(this.db, () => {
+          this.db.prepare('UPDATE sales SET status=?,error=?,updated_at=? WHERE id=?').run('needs_reconciliation',
+            latest.status === 'needs_reconciliation' && latest.error || 'WooCommerce did not confirm the payment-on-delivery order. Keep the goods and reconcile this sale.', now(), id);
+          saleEvent(this.db, id, 'delivery.uncertain', user.id, { wooOrderId: row.woo_order_id, details: { code: error.code || 'ERROR' } });
+        });
+        throw new AppError('WooCommerce did not confirm the order. Keep the goods and reconcile this sale in Sales; do not start another one.', 502, 'RECONCILIATION_REQUIRED');
+      }
+    });
+  }
   async complete(user, id, payment) {
     return this.exclusive(`sale:${id}`, async () => {
       const row = this.get(id, user);
@@ -629,18 +738,20 @@ export class SalesService {
       if (isSettled(row.status)) return saleView(row);
       if (this.config.mode !== 'demo' && !this.config.writesEnabled) throw new AppError('Checkout writes are locked. Do not collect payment or release goods.', 403, 'CHECKOUT_LOCKED');
       if (row.sale_type === 'trade' && !this.config.wholesaleWritesEnabled) throw new AppError('Wholesale checkout is locked. Do not collect payment or release goods.', 403, 'WHOLESALE_CHECKOUT_LOCKED');
-      if (row.status !== 'awaiting_payment') throw new AppError('This sale is not ready to record payment. Reconcile or review it first.', 409);
-      if (this.config.requireShift && this.config.mode !== 'demo') {
-        const shift = row.shift_id ? this.db.prepare('SELECT status FROM shifts WHERE id=?').get(row.shift_id) : null;
-        if (!shift || shift.status !== 'open') throw new AppError('The shift for this sale is closed. Ask an owner to review it before recording payment.', 409, 'SHIFT_CLOSED');
-      }
+      const onDelivery = row.status === ON_DELIVERY;
+      if (row.status !== 'awaiting_payment' && !onDelivery) throw new AppError('This sale is not ready to record payment. Reconcile or review it first.', 409);
+      if (!onDelivery) this.requireSaleShift(row);
+      // Money for a delivery goes into the drawer of whoever takes it in, often
+      // days after the shift that sent the goods out was counted and closed.
+      const shiftId = !onDelivery ? row.shift_id
+        : (this.config.requireShift && this.config.mode !== 'demo' ? this.shifts.requireOpen(user.id) : this.shifts.current(user.id))?.id || null;
       const total = row.total;
       if (payment.method === 'cash' && (payment.tendered == null || payment.tendered < total)) throw new AppError('Cash received must cover the WooCommerce order total.', 400);
       const tendered = payment.method === 'cash' ? payment.tendered : total;
       const reference = payment.method === 'cash' ? '' : payment.reference;
       const finish = () => {
-        this.db.prepare('UPDATE sales SET status=?,payment_method=?,payment_reference=?,tendered=?,change_due=?,paid_at=?,updated_at=?,error=NULL WHERE id=?')
-          .run('paid', payment.method, reference, tendered, tendered - total, now(), now(), id);
+        this.db.prepare('UPDATE sales SET status=?,payment_method=?,payment_reference=?,tendered=?,change_due=?,paid_at=?,updated_at=?,shift_id=?,error=NULL WHERE id=?')
+          .run('paid', payment.method, reference, tendered, tendered - total, now(), now(), shiftId, id);
         audit(this.db, user.id, 'sale.paid', `${id}:${payment.method}`);
         saleEvent(this.db, id, 'payment.verified', user.id, { amountCents: total, details: { method: payment.method, mode: 'demo' } });
         return saleView(this.get(id, user));
@@ -648,12 +759,8 @@ export class SalesService {
       if (this.config.mode === 'demo') {
         this.db.exec('BEGIN IMMEDIATE');
         try {
-          for (const item of JSON.parse(row.items_json)) {
-            const key = `${item.productId}:${item.variationId || 0}`;
-            const stock = this.db.prepare('SELECT stock FROM demo_stock WHERE line_key=?').get(key);
-            if (!stock || stock.stock < item.quantity) throw new AppError(`Demo stock changed for ${item.name}. Prepare a new sale.`, 409);
-            this.db.prepare('UPDATE demo_stock SET stock=stock-? WHERE line_key=?').run(item.quantity, key);
-          }
+          // Goods sent for payment on delivery left the stock count back then.
+          if (!onDelivery) this.moveDemoStock(row, -1);
           const result = finish();
           this.db.exec('COMMIT');
           return result;
@@ -684,7 +791,7 @@ export class SalesService {
           });
           return saleView(saved);
         }
-        if (current.status !== 'pending' || remotePaidAt(current)) {
+        if (current.status !== (onDelivery ? 'on-hold' : 'pending') || remotePaidAt(current)) {
           this.saveRemote(row, current, user.id);
           throw new AppError('WooCommerce does not show an unpaid pending order. Do not collect cash or release goods; review this order in WooCommerce.', 409, 'ORDER_NOT_PAYABLE');
         }
@@ -702,9 +809,11 @@ export class SalesService {
           this.saveRemote(row, current, user.id);
           throw new AppError('The wholesale order changed after price approval. Do not collect payment; reconcile it first.', 409, 'WHOLESALE_QUOTE_CHANGED');
         }
-        const freshLines = await this.catalog.fresh(JSON.parse(row.items_json).map(i => ({ productId: i.productId, variationId: i.variationId, quantity: i.quantity })));
-        validateAvailability(freshLines);
-        await this.assertNoOpenHolds(freshLines, row.woo_order_id);
+        if (!onDelivery) {
+          const freshLines = await this.catalog.fresh(JSON.parse(row.items_json).map(i => ({ productId: i.productId, variationId: i.variationId, quantity: i.quantity })));
+          validateAvailability(freshLines);
+          await this.assertNoOpenHolds(freshLines, row.woo_order_id);
+        }
         if (payment.method === 'cash' && payment.tendered < currentTotal) throw new AppError('Cash received must cover the WooCommerce order total.', 400);
         // Persist intent BEFORE the remote write. Do not overwrite a previous
         // interrupted intent with different method, amount or reference.
@@ -712,9 +821,9 @@ export class SalesService {
           throw new AppError('A different payment attempt is already recorded. Review it before another payment.', 409, 'PAYMENT_INTENT_MISMATCH');
         }
         localTransaction(this.db, () => {
-          this.db.prepare('UPDATE sales SET payment_method=?,payment_reference=?,tendered=?,change_due=? WHERE id=?').run(payment.method, reference, tendered, tendered - currentTotal, id);
+          this.db.prepare('UPDATE sales SET payment_method=?,payment_reference=?,tendered=?,change_due=?,shift_id=? WHERE id=?').run(payment.method, reference, tendered, tendered - currentTotal, shiftId, id);
           saleEvent(this.db, id, 'payment.intent', user.id, { wooOrderId: row.woo_order_id, amountCents: currentTotal,
-            details: { method: payment.method, shiftId: row.shift_id || null } });
+            details: { method: payment.method, shiftId: shiftId || null, ...(onDelivery ? { onDelivery: true, sentOnShiftId: row.shift_id || null } : {}) } });
           saleEvent(this.db, id, 'woo.payment_started', user.id, { wooOrderId: row.woo_order_id });
         });
         remoteAttempted = true;
@@ -740,6 +849,9 @@ export class SalesService {
         // remote write: keep the order payable so staff can retry or cancel it.
         if (!remoteAttempted && ['LAST_UNIT_HELD', 'LAST_UNIT_UNVERIFIED', 'STOCK_NOT_TRACKED'].includes(error.code) && !this.get(id, user).payment_method) throw error;
         const latest = this.get(id, user);
+        // Nothing was written and nothing looks wrong with the order: goods
+        // already out for delivery simply stay there, still to be paid.
+        if (!remoteAttempted && latest.status === ON_DELIVERY && !latest.payment_method && error.code !== 'RECONCILIATION_REQUIRED') throw error;
         const hasPaymentIntent = Boolean(latest.payment_method);
         const status = error.code === 'ORDER_CANCELLED' && !hasPaymentIntent && !remoteAttempted ? 'cancelled' : 'needs_reconciliation';
         // saveRemote may already have recorded a more precise discrepancy. Do
@@ -876,6 +988,16 @@ export class SalesService {
         });
         return saleView(saved);
       }
+      // Not received, but the goods are still out with the customer: go back to
+      // waiting for payment on delivery instead of putting them into stock.
+      if (order.status === 'on-hold' && !remotePaidAt(order) && this.deliveryStage(id) === 'confirmed') {
+        localTransaction(this.db, () => {
+          this.db.prepare('UPDATE sales SET payment_method=NULL,payment_reference=NULL,tendered=NULL,change_due=NULL,error=NULL,updated_at=? WHERE id=?').run(now(), id);
+          saleEvent(this.db, id, 'sale.payment_not_received', user.id, { wooOrderId: row.woo_order_id, amountCents: row.total, details });
+          audit(this.db, user.id, 'sale.payment_resolved', `${id}:not_received`);
+        });
+        return saleView(this.saveRemote(this.get(id, user), order, user.id));
+      }
       // Not received: cancel the unpaid Woo order (if still open) and close.
       if (!cancelled) {
         if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_CANCELLABLE');
@@ -964,7 +1086,8 @@ export class SalesService {
         return { ...saved, wooStatus: String(order.status || '') };
       } catch (error) {
         localTransaction(this.db, () => {
-          if (!isSettled(row.status) || error.code === 'RECONCILIATION_REQUIRED') {
+          // A failed read says nothing about goods already out for delivery.
+          if (!isSettled(row.status) && row.status !== ON_DELIVERY || error.code === 'RECONCILIATION_REQUIRED') {
             this.db.prepare('UPDATE sales SET status=?,error=?,updated_at=? WHERE id=?')
               .run('needs_reconciliation', 'Remote order identity or state could not be verified. Owner review required before retrying.', now(), id);
           }
@@ -1005,7 +1128,7 @@ export class SalesService {
     const cooldown = new Date(Date.now() - 30000).toISOString();
     const candidates = this.db.prepare(`SELECT id, status, idempotency_key, last_reconciled_at, reconcile_attempts FROM sales WHERE (
         status IN ('creating','needs_reconciliation','awaiting_payment')
-        OR (status IN ('paid','partially_refunded','refunded') AND updated_at < ?)
+        OR (status IN ('paid','partially_refunded','refunded','pay_on_delivery') AND updated_at < ?)
       ) AND NOT EXISTS (SELECT 1 FROM sale_events WHERE sale_id=sales.id AND event='online.intent')
         AND (last_reconciled_at IS NULL OR last_reconciled_at < ?)
       ORDER BY CASE WHEN status='needs_reconciliation' THEN 0 WHEN status='creating' THEN 1 WHEN status='awaiting_payment' THEN 2 ELSE 3 END,
@@ -1034,7 +1157,9 @@ export class SalesService {
       const row = this.get(id, user);
       this.assertLegacySale(id);
       if (row.status === 'cancelled') return saleView(row);
-      if (!['awaiting_payment', 'failed'].includes(row.status)) throw new AppError('Only an unpaid, known order can be cancelled here. Handle paid orders and refunds in WooCommerce.', 409);
+      const onDelivery = row.status === ON_DELIVERY;
+      if (onDelivery && user.role === 'cashier') throw new AppError('Goods are out with the customer. An owner or manager must confirm they came back before this order is cancelled.', 403);
+      if (!['awaiting_payment', 'failed', ON_DELIVERY].includes(row.status)) throw new AppError('Only an unpaid, known order can be cancelled here. Handle paid orders and refunds in WooCommerce.', 409);
       if (row.payment_method) throw new AppError('A POS payment attempt is recorded. Verify the Woo order and physical payment before cancelling.', 409, 'RECONCILIATION_REQUIRED');
       // Cancelling a pending Woo order is itself a remote write. Closing either
       // gate must not leave a path that still mutates the store.
@@ -1048,12 +1173,13 @@ export class SalesService {
             this.saveRemote(row, current, user.id);
             throw new AppError('WooCommerce shows this order as paid. Handle refunds in WooCommerce instead of cancelling.', 409, 'ORDER_ALREADY_PAID');
           }
-          if ((current.status !== 'pending' && current.status !== 'cancelled') || (current.status === 'pending' && remotePaidAt(current))) {
+          const unpaidStatus = onDelivery ? 'on-hold' : 'pending';
+          if ((current.status !== unpaidStatus && current.status !== 'cancelled') || (current.status === unpaidStatus && remotePaidAt(current))) {
             this.saveRemote(row, current, user.id);
             throw new AppError('WooCommerce does not show an unpaid pending order. Do not cancel it from the POS; review payment and fulfilment in WooCommerce.', 409, 'ORDER_NOT_CANCELLABLE');
           }
           let observed = current;
-          if (current.status === 'pending') {
+          if (current.status === unpaidStatus) {
             saleEvent(this.db, id, 'woo.cancel_started', user.id, { wooOrderId: row.woo_order_id });
             observed = await this.api.updateOrder(row.woo_order_id, { status: 'cancelled' });
             this.assertRemoteIdentity(row, observed);
@@ -1072,8 +1198,9 @@ export class SalesService {
         }
       }
       localTransaction(this.db, () => {
+        if (onDelivery && this.config.mode === 'demo') this.moveDemoStock(row, 1);
         this.db.prepare('UPDATE sales SET status=?,updated_at=?,error=NULL WHERE id=?').run('cancelled', now(), id);
-        saleEvent(this.db, id, 'sale.cancelled', user.id, { wooOrderId: row.woo_order_id });
+        saleEvent(this.db, id, 'sale.cancelled', user.id, { wooOrderId: row.woo_order_id, details: onDelivery ? { returnedFromDelivery: true } : {} });
         audit(this.db, user.id, 'sale.cancelled', id);
       });
       return saleView(this.get(id, user));

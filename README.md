@@ -104,6 +104,7 @@ These checks use isolated fixtures and mocked WooCommerce responses. They do not
 
 ## Important limitations
 
+- **Payment on delivery** (Retail only) sends goods out unpaid: the Woo order goes On hold, which takes the items out of stock, and the sale waits in Sales as Out for delivery. It counts in reports and in the drawer only when staff choose Record payment, on the shift of whoever records it. Record that payment in the POS, not by completing the order in WooCommerce. If the goods come back, an owner or manager cancels the order and the items return to stock. It never applies to Wholesale, offline tills or the reservation bridge.
 - This application **records** payments; it does not process MoMo or card payments. An unpaid or under-review wholesale order **never** authorizes release of goods. The five dispatch-first/pay-later accounts remain unimplemented.
 - Woo-backed Wholesale is for **collection at the shop tax location**, to be verified against actual WooCommerce rules. The new shared-stock target would use this flow for physical-source goods **after** an owner-reviewed Woo import; the current legacy In-store POS-only checkout must stay locked. Different delivery-tax jurisdictions require another address/tax workflow.
 - Woo Retail/Wholesale checkout requires internet and has **no offline payment queue**. The old local In-store cash path works only with a separate POS pool and is incompatible with the new shared-Woo requirement.

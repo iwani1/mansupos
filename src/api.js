@@ -21,6 +21,6 @@ export async function api(path, options = {}) {
 }
 export const money = value => new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS', minimumFractionDigits: 2 }).format((Number(value) || 0) / 100);
 export const dateTime = value => value ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Accra' }).format(new Date(value)) : '—';
-export const methodLabel = { cash: 'Cash', momo: 'Mobile Money', bank: 'Bank transfer', card: 'Card' };
-export const statusLabel = { paid: 'Paid', partially_refunded: 'Partially refunded', refunded: 'Refunded', awaiting_payment: 'Awaiting payment', needs_reconciliation: 'Needs review', creating: 'Creating', failed: 'Failed', cancelled: 'Cancelled' };
+export const methodLabel = { cash: 'Cash', momo: 'Mobile Money', bank: 'Bank transfer', card: 'Card', delivery: 'Payment on delivery' };
+export const statusLabel = { paid: 'Paid', partially_refunded: 'Partially refunded', refunded: 'Refunded', awaiting_payment: 'Awaiting payment', pay_on_delivery: 'Out for delivery', needs_reconciliation: 'Needs review', creating: 'Creating', failed: 'Failed', cancelled: 'Cancelled' };
 export const uuid = () => crypto.randomUUID();

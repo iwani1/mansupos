@@ -43,6 +43,21 @@ export const paymentSchema = z.object({
   if (value.method === 'card' && /\d{13,19}/.test(value.reference.replace(/\D/g, ''))) ctx.addIssue({ code: 'custom', path: ['reference'], message: 'Never enter a full card number. Use the merchant or terminal reference.' });
 });
 
+// Goods leave now, the customer pays when they arrive. This is not a payment
+// method: how the money was collected is recorded later with paymentSchema.
+export const deliverySchema = z.object({
+  buyerName: z.string().trim().max(120).optional().default(''),
+  buyerPhone: z.string().trim().max(40),
+  address: z.string().trim().max(200).optional().default(''),
+  confirmed: z.literal(true),
+}).strict().superRefine((value, ctx) => {
+  // eslint-disable-next-line no-control-regex -- Names and addresses appear on orders and slips.
+  const unsafe = /[\u0000-\u001f\u007f]/;
+  if (value.buyerName && (value.buyerName.length < 2 || unsafe.test(value.buyerName))) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Use a single-line customer name of at least two characters, or leave it blank.' });
+  if (!normalizePhone(value.buyerPhone)) ctx.addIssue({ code: 'custom', path: ['buyerPhone'], message: 'Enter the customer phone number (9 to 15 digits). It is needed to collect the money.' });
+  if (unsafe.test(value.address)) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Write the delivery address on one line.' });
+});
+
 // Keep a leading + and the digits only: "024 123 4567" -> "0241234567".
 // Returns '' for blank input and null for anything that is not 9-15 digits.
 export function normalizePhone(value) {
