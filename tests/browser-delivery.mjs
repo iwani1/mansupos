@@ -15,6 +15,8 @@ const printed = async what => {
   await shot(`print-${what.replace(' ', '-')}`);
   await page.emulateMedia({ media: 'screen' });
 };
+// Stands in for the Windows till, which handles each id only once.
+await page.addInitScript(() => { window.__till = []; window.mansuTill = { printReceipt: async () => {}, receiptReady: async (id, method) => { window.__till.push([id, method]); return { printed: false }; } }; });
 try {
   assert.equal((await (await page.request.get(`${base}/api/health`)).json()).mode, 'demo', 'Isolated demo only.');
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -60,11 +62,21 @@ try {
   await button('Record payment', row).click();
   await page.getByRole('heading', { name: 'Record payment for delivery' }).waitFor();
   assert.equal(await button('Payment on delivery', dialog).count(), 0);
+  // No open shift: nothing was recorded, so the window stays usable.
+  await page.route('**/api/sales/*/pay', route => route.fulfill({ status: 409, json: { error: 'Open a shift before recording this payment.', code: 'SHIFT_REQUIRED' } }), { times: 1 });
+  await button('Exact amount', dialog).click();
+  await dialog.locator('.payment-confirm input').check();
+  await button('Complete demo sale', dialog).click();
+  await dialog.getByText('Open a shift before recording this payment.').waitFor();
+  assert.equal(await dialog.getByText(/needs review/).count(), 0);
   await button('Exact amount', dialog).click();
   await dialog.locator('.payment-confirm input').check();
   await button('Complete demo sale', dialog).click();
   await page.getByRole('heading', { name: 'Sale receipt' }).waitFor();
   await printed('paid receipt');
+  const till = await page.evaluate(() => window.__till);
+  assert.equal(till.length, 2); assert.notEqual(till[0][0], till[1][0], 'the slip does not use up the receipt: drawer and auto-print still work');
+  assert.equal(till[1][1], 'cash');
   assert.doesNotMatch(await dialog.locator('.receipt-paper').innerText(), /NOT PAID/);
   await button('Done', dialog).click();
   await page.getByText(/1 out for delivery/).waitFor({ state: 'detached' });

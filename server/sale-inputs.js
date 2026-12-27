@@ -52,14 +52,15 @@ export const paymentSchema = z.object({
 export const deliverySchema = z.object({
   buyerName: z.string().trim().max(120).optional().default(''),
   buyerPhone: z.string().trim().max(40),
-  address: z.string().trim().max(200).optional().default(''),
+  // Left out: keep the location already on the sale. Empty: remove it.
+  address: z.string().trim().max(200).optional(),
   confirmed: z.literal(true),
 }).strict().superRefine((value, ctx) => {
   // eslint-disable-next-line no-control-regex -- Names and addresses appear on orders and slips.
   const unsafe = /[\u0000-\u001f\u007f]/;
   if (value.buyerName && (value.buyerName.length < 2 || unsafe.test(value.buyerName))) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Use a single-line customer name of at least two characters, or leave it blank.' });
   if (!normalizePhone(value.buyerPhone)) ctx.addIssue({ code: 'custom', path: ['buyerPhone'], message: 'Enter the customer phone number (9 to 15 digits). It is needed to collect the money.' });
-  if (unsafe.test(value.address)) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Write the delivery address on one line.' });
+  if (value.address && unsafe.test(value.address)) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Write the delivery address on one line.' });
 });
 
 // The location is kept at the end of the order note, so WooCommerce shows it
@@ -67,8 +68,8 @@ export const deliverySchema = z.object({
 const LOCATION = /(?:^| · )Location: ([^\n]*)$/;
 export const locationOf = note => String(note || '').match(LOCATION)?.[1].trim() || '';
 export function withLocation(note, location) {
-  if (!location) return String(note || '');
-  return [String(note || '').replace(LOCATION, ''), `Location: ${location}`].filter(Boolean).join(' · ');
+  if (location === undefined) return String(note || '');
+  return [String(note || '').replace(LOCATION, ''), location && `Location: ${location}`].filter(Boolean).join(' · ');
 }
 
 // Keep a leading + and the digits only: "024 123 4567" -> "0241234567".

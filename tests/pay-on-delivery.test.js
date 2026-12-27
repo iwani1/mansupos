@@ -216,6 +216,72 @@ test('an ordinary sale keeps the customer location for the receipt and WooCommer
   assert.equal((await h.post('/sales/prepare', { ...body, idempotencyKey: randomUUID(), buyerLocation: 'a\nb' })).status, 400);
 });
 
+test('a delivery completed in WooCommerce is still owed until the POS records the money', async t => {
+  const h = await live(t);
+  const sale = await h.prepare();
+  await h.post(`/sales/${sale.id}/pay-on-delivery`, delivery);
+  h.api.setStatus(901, 'completed');
+  const seen = (await h.post(`/sales/${sale.id}/reconcile`)).data.sale;
+  assert.equal(seen.status, 'pay_on_delivery', seen.error); assert.equal(seen.paidAt, null);
+  assert.equal((await h.get('/reports?period=day')).data.orders, 0);
+  // The payment write fails: the owner can still settle it either way.
+  h.woo.failWrite = true;
+  assert.notEqual((await h.post(`/sales/${sale.id}/pay`, cash)).status, 200);
+  h.woo.failWrite = false;
+  const back = await h.post(`/sales/${sale.id}/resolve-payment`, { outcome: 'not_received', reason: 'Rider has not come back yet' });
+  assert.equal(back.data.sale?.status, 'pay_on_delivery', JSON.stringify(back.data));
+  h.api.setStatus(901, 'on-hold');
+  assert.equal((await h.post(`/sales/${sale.id}/reconcile`)).data.sale.status, 'pay_on_delivery', 'WooCommerce keeps the old paid date');
+  h.api.setStatus(901, 'completed');
+  const paid = await h.post(`/sales/${sale.id}/pay`, cash);
+  assert.equal(paid.data.sale?.status, 'paid', JSON.stringify(paid.data));
+  assert.equal(h.woo.orders[0].payment_method, 'pos_cash'); assert.equal(h.woo.stock, 2);
+  assert.equal((await h.get('/reports?period=day')).data.total, 10000);
+});
+
+test('goods that come back can be cancelled even if WooCommerce was marked completed', async t => {
+  const h = await live(t);
+  const sale = await h.prepare();
+  await h.post(`/sales/${sale.id}/pay-on-delivery`, delivery);
+  h.api.setStatus(901, 'completed');
+  const cancelled = await h.post(`/sales/${sale.id}/cancel`);
+  assert.equal(cancelled.data.sale?.status, 'cancelled', JSON.stringify(cancelled.data));
+  assert.equal(h.woo.stock, 3);
+});
+
+test('an interrupted payment on a completed delivery can be finished by the owner', async t => {
+  const h = await live(t);
+  const sale = await h.prepare();
+  await h.post(`/sales/${sale.id}/pay-on-delivery`, delivery);
+  h.api.setStatus(901, 'completed');
+  h.woo.failWrite = true;
+  await h.post(`/sales/${sale.id}/pay`, cash);
+  h.woo.failWrite = false;
+  const done = await h.post(`/sales/${sale.id}/resolve-payment`, { outcome: 'received', reason: 'Cash counted in the drawer' });
+  assert.equal(done.data.sale?.status, 'paid', JSON.stringify(done.data));
+});
+
+test('clearing the name or location in the delivery window clears it everywhere', async t => {
+  const h = await live(t);
+  const { sale } = (await h.post('/sales/prepare', { idempotencyKey: randomUUID(), items: [{ productId: 10, variationId: 11, quantity: 1 }], note: 'Gift', buyerName: 'Kofi Test', buyerLocation: 'Osu' })).data;
+  const sent = (await h.post(`/sales/${sale.id}/pay-on-delivery`, { buyerName: '', buyerPhone: '0241234567', address: '', confirmed: true })).data.sale;
+  assert.equal(sent.buyerLocation, ''); assert.equal(sent.note, 'Gift');
+  assert.equal(h.woo.orders[0].billing.first_name, ''); assert.equal(h.woo.orders[0].billing.address_1, '');
+});
+
+test('a delivery payment that could not start says so and can simply be tried again', async t => {
+  const h = await live(t);
+  const sale = await h.prepare();
+  await h.post(`/sales/${sale.id}/pay-on-delivery`, delivery);
+  h.woo.failRead = true;
+  const failed = await h.post(`/sales/${sale.id}/pay`, cash);
+  assert.equal(failed.data.code, 'PAYMENT_NOT_STARTED');
+  h.woo.failRead = false;
+  await h.post(`/shifts/${h.shift}/close`, { closingCash: 0, note: '' });
+  const noShift = await h.post(`/sales/${sale.id}/pay`, cash);
+  assert.equal(noShift.data.code, 'SHIFT_REQUIRED'); assert.match(noShift.data.error, /recording this payment/);
+});
+
 test('demo: stock leaves on dispatch, returns on cancel, and wholesale is refused', async t => {
   const h = await start(t, { POS_MODE: 'demo' });
   const token = (await h.call(null, '/auth/demo', {})).data.token;

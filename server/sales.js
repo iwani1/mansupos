@@ -120,6 +120,11 @@ function remoteRefunded(order) {
 function remotePaid(order) {
   return Boolean(remotePaidAt(order)) && ['processing', 'completed', 'refunded'].includes(order.status);
 }
+// Goods this POS sent out, for which it has not recorded the money. Staff often
+// mark such an order Completed in WooCommerce when it arrives; Woo then stamps
+// it paid, but nobody has said yet how the money came in or into which drawer.
+const deliveryOwed = order => order.payment_method === 'cod' && remoteRefunded(order) === 0 &&
+  ['on-hold', 'processing', 'completed'].includes(order.status);
 const wholesaleVerifiedSnapshot = order => JSON.stringify(order.line_items.map(item => ({
   key: lineKey(item), net: cents(item.total), tax: cents(item.total_tax),
 })).sort((a, b) => a.key.localeCompare(b.key)));
@@ -344,6 +349,10 @@ export class SalesService {
     if (currency !== this.config.currency) {
       status = 'needs_reconciliation';
       error = `The connected store returned ${currency || 'no currency'}, not ${this.config.currency}. Review the WooCommerce order before recording payment.`;
+    } else if (delivery && !row.payment_method && !isSettled(row.status) && deliveryOwed(order)) {
+      // WooCommerce has taken the stock and the customer pays on delivery. Any
+      // other on-hold order is reviewed.
+      status = ON_DELIVERY;
     } else if (paid) {
       status = refunded >= total ? 'refunded' : refunded > 0 ? 'partially_refunded' : 'paid';
       if (order.status === 'refunded' && refunded === 0) {
@@ -352,10 +361,6 @@ export class SalesService {
       }
     } else if (['cancelled', 'trash', 'failed'].includes(order.status)) {
       status = 'cancelled';
-    } else if (order.status === 'on-hold' && !remotePaidAt(order) && delivery) {
-      // This POS put the order on hold itself: WooCommerce has taken the stock
-      // and the customer pays on delivery. Any other on-hold order is reviewed.
-      status = ON_DELIVERY;
     } else if (order.status === 'pending' && !remotePaidAt(order) && delivery === 'confirmed') {
       status = 'needs_reconciliation';
       error = 'This order is out for delivery, but WooCommerce was set back to pending payment, which returns its items to stock. Set it to On hold in WooCommerce, then reconcile.';
@@ -384,7 +389,7 @@ export class SalesService {
       }
     } else {
       lineProblem = retailOrderProblem(row, order);
-      const paymentProblem = retailPaymentProblem(row, order);
+      const paymentProblem = status === ON_DELIVERY ? '' : retailPaymentProblem(row, order);
       if (lineProblem || paymentProblem) {
         status = 'needs_reconciliation';
         error = lineProblem || paymentProblem;
@@ -450,7 +455,7 @@ export class SalesService {
         details: { remoteRefundedCents: refunded, preservedRefundedCents: row.refunded } });
     });
     // Woo stock moves when an order is paid, sent out unpaid, or comes back.
-    if (paid || isSettled(status) || status !== row.status && [status, row.status].includes(ON_DELIVERY)) this.catalog.invalidate();
+    if (paid && status !== ON_DELIVERY || isSettled(status) || status !== row.status && [status, row.status].includes(ON_DELIVERY)) this.catalog.invalidate();
     return this.get(row.id, { role: 'owner' });
   }
   async recoverExisting(user, existing) {
@@ -712,7 +717,7 @@ export class SalesService {
       try {
         const order = await this.api.updateOrder(row.woo_order_id, {
           status: 'on-hold', payment_method: 'cod', payment_method_title: 'Payment on delivery',
-          billing: { ...(buyerName ? { first_name: buyerName } : {}), phone: buyerPhone, ...(locationOf(note) ? { address_1: locationOf(note) } : {}) }, customer_note: note,
+          billing: { first_name: buyerName, phone: buyerPhone, address_1: locationOf(note) }, customer_note: note,
         });
         const saved = this.saveRemote(this.get(id, user), order, user.id);
         if (saved.status !== ON_DELIVERY) throw new AppError(saved.error || 'WooCommerce did not put the order on hold.', 409, 'RECONCILIATION_REQUIRED');
@@ -744,8 +749,9 @@ export class SalesService {
       if (!onDelivery) this.requireSaleShift(row);
       // Money for a delivery goes into the drawer of whoever takes it in, often
       // days after the shift that sent the goods out was counted and closed.
-      const shiftId = !onDelivery ? row.shift_id
-        : (this.config.requireShift && this.config.mode !== 'demo' ? this.shifts.requireOpen(user.id) : this.shifts.current(user.id))?.id || null;
+      const drawer = onDelivery ? this.shifts.current(user.id) : null;
+      if (onDelivery && !drawer && this.config.requireShift && this.config.mode !== 'demo') throw new AppError('Open a shift before recording this payment.', 409, 'SHIFT_REQUIRED');
+      const shiftId = onDelivery ? drawer?.id || null : row.shift_id;
       const total = row.total;
       if (payment.method === 'cash' && (payment.tendered == null || payment.tendered < total)) throw new AppError('Cash received must cover the WooCommerce order total.', 400);
       const tendered = payment.method === 'cash' ? payment.tendered : total;
@@ -780,7 +786,8 @@ export class SalesService {
           this.saveRemote(row, current, user.id);
           throw new AppError('WooCommerce shows this order as cancelled or failed. Do not record payment against it.', 409, 'ORDER_CANCELLED');
         }
-        if (remotePaid(current)) {
+        const owed = onDelivery && deliveryOwed(current);
+        if (remotePaid(current) && !owed) {
           // Never manufacture a POS cash intent merely because someone else
           // marked a Woo order paid. A prior saved intent + POS marker must
           // match before an interrupted payment can be considered recovered.
@@ -792,7 +799,7 @@ export class SalesService {
           });
           return saleView(saved);
         }
-        if (current.status !== (onDelivery ? 'on-hold' : 'pending') || remotePaidAt(current)) {
+        if (onDelivery ? !owed : current.status !== 'pending' || remotePaidAt(current)) {
           this.saveRemote(row, current, user.id);
           throw new AppError('WooCommerce does not show an unpaid pending order. Do not collect cash or release goods; review this order in WooCommerce.', 409, 'ORDER_NOT_PAYABLE');
         }
@@ -829,7 +836,7 @@ export class SalesService {
         });
         remoteAttempted = true;
         const order = await this.api.updateOrder(row.woo_order_id, {
-          status: this.config.orderStatus, set_paid: true,
+          status: remotePaid(current) ? current.status : this.config.orderStatus, set_paid: true,
           payment_method: methodCodes[payment.method], payment_method_title: methodNames[payment.method],
           transaction_id: reference,
           meta_data: [{ key: '_mansu_pos_payment_recorded', value: 'externally-collected' }, { key: '_mansu_pos_paid_at', value: now() }],
@@ -852,7 +859,9 @@ export class SalesService {
         const latest = this.get(id, user);
         // Nothing was written and nothing looks wrong with the order: goods
         // already out for delivery simply stay there, still to be paid.
-        if (!remoteAttempted && latest.status === ON_DELIVERY && !latest.payment_method && error.code !== 'RECONCILIATION_REQUIRED') throw error;
+        if (!remoteAttempted && latest.status === ON_DELIVERY && !latest.payment_method && error.code !== 'RECONCILIATION_REQUIRED') {
+          throw error.status >= 500 ? new AppError('Could not read the WooCommerce order. Nothing was recorded; try again.', 503, 'PAYMENT_NOT_STARTED') : error;
+        }
         const hasPaymentIntent = Boolean(latest.payment_method);
         const status = error.code === 'ORDER_CANCELLED' && !hasPaymentIntent && !remoteAttempted ? 'cancelled' : 'needs_reconciliation';
         // saveRemote may already have recorded a more precise discrepancy. Do
@@ -945,14 +954,15 @@ export class SalesService {
       try { order = await this.api.order(row.woo_order_id); } catch { throw new AppError('Could not read the WooCommerce order. Nothing was changed; try again.', 503); }
       this.assertRemoteIdentity(row, order);
       if (order.currency !== this.config.currency) throw new AppError('The WooCommerce order is not in the store currency. Nothing was changed.', 409, 'RECONCILIATION_REQUIRED');
-      if (remotePaid(order)) throw new AppError('WooCommerce already shows this order as paid. Press Reconcile; if it still needs review, check the order in WooCommerce.', 409, 'ORDER_ALREADY_PAID');
+      const owed = Boolean(this.deliveryStage(id)) && deliveryOwed(order);
+      if (remotePaid(order) && !owed) throw new AppError('WooCommerce already shows this order as paid. Press Reconcile; if it still needs review, check the order in WooCommerce.', 409, 'ORDER_ALREADY_PAID');
       if (remoteRefunded(order) > 0) throw new AppError('WooCommerce shows a refund on this unpaid order. Review it in WooCommerce first.', 409, 'RECONCILIATION_REQUIRED');
       const total = cents(order.total);
       const cancelled = ['cancelled', 'trash', 'failed'].includes(order.status);
       const details = { outcome, reason: why, method, previousReference: row.payment_reference || '', wooStatus: order.status };
       if (outcome === 'received') {
         if (cancelled) throw new AppError('WooCommerce has cancelled this order, so its stock was released. Start a new sale for these items and record this payment there, then resolve this one as not received.', 409, 'ORDER_CANCELLED');
-        if (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order)) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_PAYABLE');
+        if (!owed && (!['pending', 'on-hold'].includes(order.status) || remotePaidAt(order))) throw new AppError(`WooCommerce shows this order as ${order.status}. Review it in WooCommerce first.`, 409, 'ORDER_NOT_PAYABLE');
         const problem = retailOrderProblem(row, order);
         if (problem) throw new AppError(problem, 409, 'RETAIL_ORDER_CHANGED');
         if (!Number.isSafeInteger(total) || total !== row.total || (method === 'cash' && row.tendered < total)) {
@@ -969,7 +979,7 @@ export class SalesService {
         let saved;
         try {
           const updated = await this.api.updateOrder(row.woo_order_id, {
-            status: this.config.orderStatus, set_paid: true,
+            status: remotePaid(order) ? order.status : this.config.orderStatus, set_paid: true,
             payment_method: methodCodes[method], payment_method_title: methodNames[method], transaction_id: ref,
             ...(meta.length ? { meta_data: meta } : {}),
           });
@@ -991,7 +1001,7 @@ export class SalesService {
       }
       // Not received, but the goods are still out with the customer: go back to
       // waiting for payment on delivery instead of putting them into stock.
-      if (order.status === 'on-hold' && !remotePaidAt(order) && this.deliveryStage(id) === 'confirmed') {
+      if (owed) {
         localTransaction(this.db, () => {
           this.db.prepare('UPDATE sales SET payment_method=NULL,payment_reference=NULL,tendered=NULL,change_due=NULL,error=NULL,updated_at=? WHERE id=?').run(now(), id);
           saleEvent(this.db, id, 'sale.payment_not_received', user.id, { wooOrderId: row.woo_order_id, amountCents: row.total, details });
@@ -1170,17 +1180,17 @@ export class SalesService {
         try {
           const current = await this.api.order(row.woo_order_id);
           this.assertRemoteIdentity(row, current);
-          if (remotePaid(current)) {
+          const cancellable = onDelivery ? deliveryOwed(current) : current.status === 'pending' && !remotePaidAt(current);
+          if (remotePaid(current) && !cancellable) {
             this.saveRemote(row, current, user.id);
             throw new AppError('WooCommerce shows this order as paid. Handle refunds in WooCommerce instead of cancelling.', 409, 'ORDER_ALREADY_PAID');
           }
-          const unpaidStatus = onDelivery ? 'on-hold' : 'pending';
-          if ((current.status !== unpaidStatus && current.status !== 'cancelled') || (current.status === unpaidStatus && remotePaidAt(current))) {
+          if (!cancellable && current.status !== 'cancelled') {
             this.saveRemote(row, current, user.id);
             throw new AppError('WooCommerce does not show an unpaid pending order. Do not cancel it from the POS; review payment and fulfilment in WooCommerce.', 409, 'ORDER_NOT_CANCELLABLE');
           }
           let observed = current;
-          if (current.status === unpaidStatus) {
+          if (cancellable) {
             saleEvent(this.db, id, 'woo.cancel_started', user.id, { wooOrderId: row.woo_order_id });
             observed = await this.api.updateOrder(row.woo_order_id, { status: 'cancelled' });
             this.assertRemoteIdentity(row, observed);
