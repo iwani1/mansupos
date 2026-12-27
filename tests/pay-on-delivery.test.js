@@ -86,7 +86,7 @@ test('goods go out unpaid: stock drops once, no sale is counted until the money 
   assert.equal(sent.status, 200, JSON.stringify(sent.data));
   assert.equal(sent.data.sale.status, 'pay_on_delivery');
   assert.equal(sent.data.sale.paymentMethod, null); assert.equal(sent.data.sale.paidAt, null);
-  assert.equal(sent.data.sale.buyerPhone, '0241234567'); assert.match(sent.data.sale.note, /Deliver to: East Legon/);
+  assert.equal(sent.data.sale.buyerPhone, '0241234567'); assert.equal(sent.data.sale.buyerLocation, 'East Legon');
   assert.equal(h.woo.orders[0].status, 'on-hold'); assert.equal(h.woo.orders[0].payment_method, 'cod');
   assert.equal(h.woo.bodies[0].set_paid, undefined);
   assert.equal(h.woo.stock, 2);
@@ -105,6 +105,7 @@ test('goods go out unpaid: stock drops once, no sale is counted until the money 
   const paid = await h.post(`/sales/${sale.id}/pay`, cash);
   assert.equal(paid.status, 200, JSON.stringify(paid.data));
   assert.equal(paid.data.sale.status, 'paid'); assert.equal(paid.data.sale.shiftId, second);
+  assert.equal(paid.data.sale.buyerName, 'Ama Test'); assert.equal(paid.data.sale.buyerLocation, 'East Legon', 'the paid receipt still says where it went');
   assert.equal(h.woo.stock, 2, 'stock is not taken a second time');
   assert.equal(h.woo.orders[0].payment_method, 'pos_cash');
   assert.equal((await h.get('/reports?period=day')).data.total, 10000);
@@ -160,7 +161,7 @@ test('an uncertain answer from WooCommerce goes to review and reconciles to what
   h.woo.failWrite = false;
   assert.equal((await h.post(`/sales/${refused.id}/reconcile`)).data.sale.status, 'awaiting_payment', 'Woo never changed, so it can be tried again');
   const again = await h.post(`/sales/${refused.id}/pay-on-delivery`, { ...delivery, address: 'Osu' });
-  assert.equal(again.data.sale.note, 'Deliver to: Osu');
+  assert.equal(again.data.sale.note, 'Location: Osu', 'the new location replaces the first');
 
   h.woo.failRead = true;
   const unread = await h.prepare();
@@ -201,6 +202,18 @@ test('a phone number is required, and "delivery" is never a way money was collec
   }
   assert.equal((await h.post(`/sales/${sale.id}/pay`, { method: 'delivery', confirmed: true })).status, 400);
   assert.equal(h.row(sale.id).status, 'awaiting_payment');
+});
+
+test('an ordinary sale keeps the customer location for the receipt and WooCommerce', async t => {
+  const h = await live(t);
+  const body = { idempotencyKey: randomUUID(), items: [{ productId: 10, variationId: 11, quantity: 1 }], note: 'Gift wrap', buyerName: 'Kofi Test', buyerLocation: 'Osu, Oxford Street' };
+  const { sale } = (await h.post('/sales/prepare', body)).data;
+  assert.equal(sale.buyerLocation, 'Osu, Oxford Street');
+  assert.equal(h.woo.orders[0].billing.address_1, 'Osu, Oxford Street');
+  assert.equal(h.woo.orders[0].customer_note, 'Gift wrap · Location: Osu, Oxford Street');
+  assert.equal((await h.post('/sales/prepare', body)).data.sale.id, sale.id, 'a retry is the same sale');
+  assert.equal((await h.post(`/sales/${sale.id}/pay`, cash)).data.sale.buyerLocation, 'Osu, Oxford Street');
+  assert.equal((await h.post('/sales/prepare', { ...body, idempotencyKey: randomUUID(), buyerLocation: 'a\nb' })).status, 400);
 });
 
 test('demo: stock leaves on dispatch, returns on cancel, and wholesale is refused', async t => {

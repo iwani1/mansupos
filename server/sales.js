@@ -4,7 +4,7 @@ import { audit, saleView } from './db.js';
 import { validateAvailability } from './catalog.js';
 import { ShiftService } from './shifts.js';
 import { payOnDeliveryAllowed } from './config.js';
-import { normalizeItems, normalizePhone } from './sale-inputs.js';
+import { locationOf, normalizeItems, normalizePhone, withLocation } from './sale-inputs.js';
 import { localTransaction, saleEvent } from './sale-events.js';
 
 export { prepareSchema, paymentSchema, deliverySchema, normalizeItems } from './sale-inputs.js';
@@ -529,7 +529,9 @@ export class SalesService {
     const buyerPhone = normalizePhone(input.buyerPhone) || '';
     const agreedTotal = saleType === 'wholesale' ? items.reduce((sum, item) => sum + item.agreedUnitPrice * item.quantity, 0) : 0;
     if (saleType === 'wholesale' && (!Number.isSafeInteger(agreedTotal) || agreedTotal < 1 || agreedTotal > 100000000)) throw new AppError('The agreed wholesale total must be between GH₵0.01 and GH₵1,000,000.00.', 400);
-    const hash = fingerprint(items, input.note, saleType, buyer?.id, buyerName, buyerPhone);
+    const note = withLocation(input.note, input.buyerLocation);
+    const location = locationOf(note);
+    const hash = fingerprint(items, note, saleType, buyer?.id, buyerName, buyerPhone);
     const cartSignature = saleType === 'wholesale'
       ? JSON.stringify(items.map(({ productId, variationId, quantity }) => ({ productId, variationId, quantity }))) : '';
     const prepareOrder = () => this.exclusive(`prepare:${input.idempotencyKey}`, async () => {
@@ -559,7 +561,7 @@ export class SalesService {
       const number = `DEMO-${id.slice(0, 8).toUpperCase()}`;
       localTransaction(this.db, () => {
         this.db.prepare('INSERT INTO sales(id,idempotency_key,fingerprint,number,status,currency,cashier_id,cashier_name,note,created_at,updated_at,shift_id,sale_type,buyer_id,buyer_name,buyer_phone,trade_quote_json,trade_approved_by_id,trade_approved_by_name,trade_approved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(id, input.idempotencyKey, hash, number, 'creating', this.config.currency, user.id, user.name, input.note, time, time, shift?.id || null,
+          .run(id, input.idempotencyKey, hash, number, 'creating', this.config.currency, user.id, user.name, note, time, time, shift?.id || null,
             // v4's CHECK constraint uses `trade` for historical Wholesale.
             saleType === 'wholesale' ? 'trade' : 'retail', buyer?.id || null, buyerName, buyerPhone, saleType === 'wholesale' ? JSON.stringify(items) : null,
             saleType === 'wholesale' ? user.id : null, saleType === 'wholesale' ? user.name : null, saleType === 'wholesale' ? time : null);
@@ -610,13 +612,13 @@ export class SalesService {
           remoteAttempted = true;
           const created = await this.api.createOrder({
             status: 'pending', payment_method: '', payment_method_title: 'In-store payment pending',
-            ...(buyerName || buyerPhone ? { billing: { ...(buyerName ? { first_name: buyerName } : {}), ...(buyerPhone ? { phone: buyerPhone } : {}) } } : {}),
+            ...(buyerName || buyerPhone || location ? { billing: { ...(buyerName ? { first_name: buyerName } : {}), ...(buyerPhone ? { phone: buyerPhone } : {}), ...(location ? { address_1: location } : {}) } } : {}),
             line_items: items.map((i, index) => ({ product_id: i.productId, ...(i.variationId ? { variation_id: i.variationId } : {}), quantity: i.quantity,
               ...(quote ? { meta_data: [
                 { key: 'Mansu agreed unit gross (GHS)', value: asDecimal(quote[index].agreedUnitPrice) },
                 { key: 'Mansu catalogue unit (GHS)', value: asDecimal(quote[index].catalogueUnitPrice) },
               ] } : {}) })),
-            shipping: [], customer_note: input.note, meta_data: meta,
+            shipping: [], customer_note: note, meta_data: meta,
           });
           this.assertRemoteIdentity(row, created);
           localTransaction(this.db, () => {
@@ -677,8 +679,7 @@ export class SalesService {
       this.requireSaleShift(row);
       const buyerPhone = normalizePhone(input.buyerPhone);
       const buyerName = input.buyerName.replace(/\s+/g, ' ');
-      // A second try replaces the address of the first instead of adding one.
-      const note = [String(row.note || '').replace(/(?: · )?Deliver to: .*$/s, ''), input.address && `Deliver to: ${input.address}`].filter(Boolean).join(' · ');
+      const note = withLocation(row.note, input.address);
       const saveCustomer = () => this.db.prepare('UPDATE sales SET buyer_name=?,buyer_phone=?,note=?,updated_at=? WHERE id=?').run(buyerName, buyerPhone, note, now(), id);
       if (this.config.mode === 'demo') {
         localTransaction(this.db, () => {
@@ -711,7 +712,7 @@ export class SalesService {
       try {
         const order = await this.api.updateOrder(row.woo_order_id, {
           status: 'on-hold', payment_method: 'cod', payment_method_title: 'Payment on delivery',
-          billing: { ...(buyerName ? { first_name: buyerName } : {}), phone: buyerPhone }, customer_note: note,
+          billing: { ...(buyerName ? { first_name: buyerName } : {}), phone: buyerPhone, ...(locationOf(note) ? { address_1: locationOf(note) } : {}) }, customer_note: note,
         });
         const saved = this.saveRemote(this.get(id, user), order, user.id);
         if (saved.status !== ON_DELIVERY) throw new AppError(saved.error || 'WooCommerce did not put the order on hold.', 409, 'RECONCILIATION_REQUIRED');

@@ -13,6 +13,8 @@ export const prepareSchema = z.object({
   buyerName: z.string().trim().max(120).optional(),
   // Optional buyer phone (owner decision, 5 Dec 2026) for retail and wholesale.
   buyerPhone: z.string().trim().max(40).optional(),
+  // Optional customer location or delivery address, printed on the receipt.
+  buyerLocation: z.string().trim().max(200).optional(),
   wholesaleApproved: z.boolean().optional().default(false),
   items: z.array(z.object({
     productId: z.number().int().positive(), variationId: z.number().int().min(0).optional().default(0),
@@ -23,6 +25,8 @@ export const prepareSchema = z.object({
   // eslint-disable-next-line no-control-regex -- Buyer names appear on orders, receipts and exports.
   if (value.buyerName && (value.buyerName.length < 2 || /[\u0000-\u001f\u007f]/.test(value.buyerName))) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Use a single-line buyer name of at least two characters, or leave it blank.' });
   if (value.buyerPhone && !normalizePhone(value.buyerPhone)) ctx.addIssue({ code: 'custom', path: ['buyerPhone'], message: 'Enter a phone number of 9 to 15 digits (for example 024 123 4567 or +233 24 123 4567), or leave it blank.' });
+  // eslint-disable-next-line no-control-regex -- Printed on one receipt line.
+  if (value.buyerLocation && /[\u0000-\u001f\u007f]/.test(value.buyerLocation)) ctx.addIssue({ code: 'custom', path: ['buyerLocation'], message: 'Write the customer location on one line.' });
   if (value.saleType === 'wholesale') {
     if (value.buyerId && value.buyerName) ctx.addIssue({ code: 'custom', path: ['buyerName'], message: 'Provide either a buyer name or an existing buyer ID, not both.' });
     value.items.forEach((item, i) => { if (item.agreedUnitPrice === undefined) ctx.addIssue({ code: 'custom', path: ['items', i, 'agreedUnitPrice'], message: 'Enter an agreed tax-inclusive unit price for every wholesale line.' }); });
@@ -57,6 +61,15 @@ export const deliverySchema = z.object({
   if (!normalizePhone(value.buyerPhone)) ctx.addIssue({ code: 'custom', path: ['buyerPhone'], message: 'Enter the customer phone number (9 to 15 digits). It is needed to collect the money.' });
   if (unsafe.test(value.address)) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Write the delivery address on one line.' });
 });
+
+// The location is kept at the end of the order note, so WooCommerce shows it
+// too and the ledger needs no new column (older versions can still open it).
+const LOCATION = /(?:^| · )Location: ([^\n]*)$/;
+export const locationOf = note => String(note || '').match(LOCATION)?.[1].trim() || '';
+export function withLocation(note, location) {
+  if (!location) return String(note || '');
+  return [String(note || '').replace(LOCATION, ''), `Location: ${location}`].filter(Boolean).join(' · ');
+}
 
 // Keep a leading + and the digits only: "024 123 4567" -> "0241234567".
 // Returns '' for blank input and null for anything that is not 9-15 digits.
