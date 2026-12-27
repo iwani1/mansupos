@@ -273,7 +273,7 @@ await check('Inventory updates', 'Receive 3 in Stock control raises shared stock
 await check('Reporting', 'Reports page figure matches the reports API', async () => {
   await go(page, 'reports');
   await page.getByText('Net recorded sales', { exact: true }).waitFor();
-  const api = await page.evaluate(async () => (await (await fetch('/api/reports?days=7', { credentials: 'same-origin' })).json()));
+  const api = await page.evaluate(async () => (await (await fetch('/api/reports?period=week', { credentials: 'same-origin' })).json()));
   const net = api.total;
   const text = (await page.locator('main').innerText()).replace(/,/g, '');
   assert(net != null, `API keys ${Object.keys(api.summary || api)}`);

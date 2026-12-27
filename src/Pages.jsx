@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Download, RefreshCw, ReceiptText, ShoppingBag, Banknote, TrendingUp, Package, CheckCircle2, PlugZap, ShieldCheck, ExternalLink, Users, Plus, LockKeyhole, Link2, Database, CircleHelp, ScanLine, Printer, Wifi, XCircle, RotateCcw, AlertTriangle, LoaderCircle } from 'lucide-react';
+import { Search, Download, ChevronLeft, ChevronRight, RefreshCw, ReceiptText, ShoppingBag, Banknote, TrendingUp, Package, CheckCircle2, PlugZap, ShieldCheck, ExternalLink, Users, Plus, LockKeyhole, Link2, Database, CircleHelp, ScanLine, Printer, Wifi, XCircle, RotateCcw, AlertTriangle, LoaderCircle } from 'lucide-react';
 import { api, money, dateTime, methodLabel, authHeaders } from './api.js';
 import { formatPhone } from './phone.js';
 import { PageHeading, Stat, Empty, Badge, MethodBadge, StatusBadge, ProductImage, Modal, Notice, Spinner, IconButton, PaymentIcon, TableRegion, ConfirmDialog } from './components.jsx';
 import { hasKnownStock, stockUnknown, onBackorder } from './stock.js';
 import { wholesaleCents, wholesaleIdentity, matchingWholesalePrice } from './wholesale-pricing.js';
+import { isoDay, periodRange, previousRange, validDay } from '../server/report-period.js';
 import { WholesaleQuoteDetails } from './Checkout.jsx';
 
 const wooStatusLabels = { pending: 'pending payment (unpaid)', 'on-hold': 'on hold (unpaid)', processing: 'processing (paid)', completed: 'completed (paid)', cancelled: 'cancelled', failed: 'failed', refunded: 'refunded', trash: 'deleted' };
@@ -334,30 +335,100 @@ export function Inventory({ catalog, config, user, active, refresh, notify }) {
   </div>;
 }
 
-export function SalesChart({ daily, days }) {
+export function SalesChart({ daily, days, today = daily.at(-1)?.date }) {
   const highest = Math.max(0, ...daily.map(day => day.total));
   const lowest = Math.min(0, ...daily.map(day => day.total));
   const range = Math.max(1, highest - lowest);
   const zero = -lowest / range * 100;
   const dayDate = date => new Date(`${date}T12:00:00Z`);
-  return <><div className={`bar-chart ${days > 7 ? 'dense' : ''}`} role="img" aria-label={`Daily net POS sales for the last ${days} ${days === 1 ? 'day' : 'days'}. Open daily totals for the amounts.`}>{daily.every(day => day.total === 0) && <span className="chart-no-sales">No POS sales recorded in this period</span>}{daily.map((day,i) => {
+  return <><div className={`bar-chart ${days > 7 ? 'dense' : ''}`} role="img" aria-label={`Daily net POS sales, ${dayDate(daily[0].date).toLocaleDateString('en-GB', { day:'numeric', month:'long', timeZone:'UTC' })} to ${dayDate(daily.at(-1).date).toLocaleDateString('en-GB', { day:'numeric', month:'long', year:'numeric', timeZone:'UTC' })}. Open daily totals for the amounts.`}>{daily.every(day => day.total === 0) && <span className="chart-no-sales">No POS sales recorded in this period</span>}{daily.map((day,i) => {
     const height = Math.abs(day.total) / range * 100;
     const bottom = day.total < 0 ? zero - height : zero;
     const label = days <= 7 ? dayDate(day.date).toLocaleDateString('en-GB', { weekday:'short', timeZone:'UTC' }) : i % Math.ceil(days / 7) === 0 ? dayDate(day.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'UTC' }) : '';
     return <div className="bar-column" key={day.date} title={`${day.date}: ${money(day.total)} · ${day.count} orders`}>
       {days <= 7 && <span className="bar-value">{day.total ? money(day.total) : ''}</span>}
-      <div className="bar-track" style={{ '--zero': `${zero}%` }}><div className={`bar ${i === daily.length - 1 ? 'current' : ''} ${day.total < 0 ? 'negative' : ''}`} style={{ height:`${height}%`, bottom:`${bottom}%` }}/></div>
+      <div className="bar-track" style={{ '--zero': `${zero}%` }}><div className={`bar ${day.date === today ? 'current' : ''} ${day.total < 0 ? 'negative' : ''}`} style={{ height:`${height}%`, bottom:`${bottom}%` }}/></div>
       <span className="bar-label">{label}</span>
     </div>;
-  })}</div><details className="chart-details"><summary>View daily totals</summary><dl className="chart-values" tabIndex={0}>{daily.map(day => <div key={day.date}><dt>{dayDate(day.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric', timeZone:'UTC' })} <span>· {day.count} {day.count === 1 ? 'order' : 'orders'}</span></dt><dd>{money(day.total)}</dd></div>)}</dl></details></>;
+  })}</div><details className="chart-details"><summary>View daily totals</summary><dl className="chart-values" tabIndex={0}>{daily.filter(day => day.date <= today).map(day => <div key={day.date}><dt>{dayDate(day.date).toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric', timeZone:'UTC' })} <span>· {day.count} {day.count === 1 ? 'order' : 'orders'}</span></dt><dd>{money(day.total)}</dd></div>)}</dl></details></>;
+}
+
+// One day by the hour. Opening hours always show; earlier or later hours only
+// when something was sold then.
+function HourlyChart({ hourly }) {
+  const sold = hourly.filter(slot => slot.count).map(slot => slot.hour);
+  const slots = hourly.slice(Math.min(8, ...sold), Math.max(20, ...sold) + 1);
+  const highest = Math.max(0, ...slots.map(slot => slot.total));
+  const lowest = Math.min(0, ...slots.map(slot => slot.total));
+  const range = Math.max(1, highest - lowest);
+  const zero = -lowest / range * 100;
+  const clock = hour => `${String(hour).padStart(2, '0')}:00`;
+  return <><div className="bar-chart dense" role="img" aria-label="Net POS sales by hour. Open hourly totals for the amounts.">{!sold.length && <span className="chart-no-sales">No POS sales recorded on this day</span>}{slots.map((slot, i) => {
+    const height = Math.abs(slot.total) / range * 100;
+    return <div className="bar-column" key={slot.hour} title={`${clock(slot.hour)}: ${money(slot.total)} · ${slot.count} orders`}>
+      <div className="bar-track" style={{ '--zero': `${zero}%` }}><div className={`bar ${slot.total < 0 ? 'negative' : ''}`} style={{ height:`${height}%`, bottom:`${slot.total < 0 ? zero - height : zero}%` }}/></div>
+      <span className="bar-label">{i % 3 === 0 ? clock(slot.hour) : ''}</span>
+    </div>;
+  })}</div>{sold.length > 0 && <details className="chart-details"><summary>View hourly totals</summary><dl className="chart-values" tabIndex={0}>{slots.filter(slot => slot.count).map(slot => <div key={slot.hour}><dt>{clock(slot.hour)} <span>· {slot.count} {slot.count === 1 ? 'order' : 'orders'}</span></dt><dd>{money(slot.total)}</dd></div>)}</dl></details>}</>;
+}
+
+const reportPeriods = [
+  { id:'day', label:'Daily', noun:'day', current:'Today' },
+  { id:'week', label:'Weekly', noun:'week', current:'This week' },
+  { id:'month', label:'Monthly', noun:'month', current:'This month' },
+];
+const reportDate = (day, options) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { timeZone:'UTC', ...options });
+function periodLabel(period, { from, to }) {
+  if (period === 'day') return reportDate(from, { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+  if (period === 'month') return reportDate(from, { month:'long', year:'numeric' });
+  const end = reportDate(to, { day:'numeric', month:'short', year:'numeric' });
+  return `${reportDate(from, { day:'numeric', ...(from.slice(0, 7) === to.slice(0, 7) ? {} : { month:'short' }), ...(from.slice(0, 4) === to.slice(0, 4) ? {} : { year:'numeric' }) })} – ${end}`;
+}
+function changeText(value, before, format = String) {
+  const was = `was ${format(before)}`;
+  if (value === before) return `No change · ${was}`;
+  const direction = value > before ? 'Up' : 'Down';
+  // A percentage of nothing, or of a net refund, means nothing.
+  if (before <= 0) return `${direction} ${format(Math.abs(value - before))} · ${was}`;
+  const percent = Math.round(Math.abs(value - before) / before * 100);
+  return `${direction} ${percent ? `${percent}%` : 'less than 1%'} · ${was}`;
 }
 
 export function Reports({ config, notify, refreshKey }) {
-  const [days,setDays]=useState(7); const [data,setData]=useState(null); const [error,setError]=useState('');
-  useEffect(()=>{let active=true;setData(null);setError('');api(`/reports?days=${days}`).then(d=>{if(active)setData(d);}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[days,refreshKey]);
+  // `date` is any day in the period shown; null follows today.
+  const [period,setPeriod]=useState('week'); const [date,setDate]=useState(null); const [draft,setDraft]=useState(null); const [days,setDays]=useState(7);
+  const [loaded,setLoaded]=useState(null); const [error,setError]=useState(''); const [firstDay,setFirstDay]=useState(null);
+  // The server's business day wins over this device's clock.
+  const [today,setToday]=useState(()=>isoDay(Date.now()));
+  const calendar=period!=='rolling'; const range=calendar?periodRange(period,date||today):null;
+  const query=calendar?`period=${period}${date?`&date=${date}`:''}`:`days=${days}`;
+  // Figures only ever show under the period they were loaded for.
+  const data=loaded?.query===query?loaded.data:null;
+  useEffect(()=>{let active=true;setLoaded(null);setError('');api(`/reports?${query}`).then(d=>{if(!active)return;setLoaded({query,data:d});if(d.period){setFirstDay(d.firstSaleDay);setToday(d.today);}}).catch(e=>{if(active)setError(e.message);});return()=>{active=false;};},[query,refreshKey]);
   const positiveMethodTotal=data?.methods.reduce((sum,method)=>sum+Math.max(0,method.total),0)||0;
-  async function exportCsv(){try{const response=await fetch(`/api/reports/export?days=${days}`,{credentials:'same-origin',headers:authHeaders()});if(!response.ok)throw new Error('Export failed. Please sign in again.');const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`mansu-pos-${config.mode}-sales.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Sales export downloaded.');}catch(e){notify(e.message,'error');}}
-  return <><PageHeading eyebrow="Performance" title="Sales reports" description={config.mode==='live'?'Retail and Wholesale WooCommerce-linked POS orders only. Any legacy POS-only cash receipts have a separate report in In-store collection.':'A clear view of checkout activity recorded by this POS.'}><select className="select" aria-label="Report period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={1}>Today</option><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select><button className="button secondary" onClick={exportCsv}><Download size={16}/>Export CSV</button></PageHeading>{error?<Notice tone="error">{error}</Notice>:!data?<Spinner label="Preparing your report…"/>:<>{data.reviewRequiredOrders > 0 && <Notice tone="warning">{data.reviewRequiredOrders} previously paid {data.reviewRequiredOrders === 1 ? 'receipt is' : 'receipts are'} included in these recorded totals but now need WooCommerce/payment review. The report does not resolve the discrepancy or prove any cash refund was paid out.</Notice>}<div className="stats-grid four"><Stat label="Net recorded sales" value={money(data.total)} detail={`${config.mode==='demo'?'Demo · ':''}After observed Woo refunds`} tone="featured"/><Stat label="Paid orders" value={data.orders} detail="Completed payment records"/><Stat label="Items sold" value={data.items} detail="Across paid POS orders"/><Stat label="Average sale" value={money(data.average)} detail="Net sales per paid order"/></div><div className="report-grid"><section className="surface chart-panel"><div className="section-heading"><div><h2>Sales overview</h2><p>Daily net sales · GHS</p></div><Badge>{data.days===1?'Today':`Last ${data.days} days`}</Badge></div><SalesChart daily={data.daily} days={data.days}/></section><section className="surface payment-panel"><div className="section-heading"><div><h2>Payment mix</h2><p>How customers paid</p></div><Banknote size={20}/></div>{data.methods.map(m=><div className="payment-summary" key={m.method}><div><span className={`payment-type-icon ${m.method}`}><PaymentIcon method={m.method}/></span><div><strong>{methodLabel[m.method]}</strong><small>{m.count} {m.count===1?'sale':'sales'}</small></div><strong>{money(m.total)}</strong></div><div className="progress-track" aria-hidden="true"><span style={{width:`${positiveMethodTotal?Math.max(0,m.total)/positiveMethodTotal*100:0}%`}} className={m.method}/></div></div>)}<p className="field-hint">Bars show each method’s share of positive net sales. MoMo and Card are external payment records, not processed transactions.</p></section></div><section className="surface report-sale-types"><div className="section-heading"><div><h2>Retail & wholesale</h2><p>Net recorded after refunds · excludes unpaid orders</p></div><ReceiptText size={20}/></div><div className="connection-rows">{data.saleTypes.map(({type,count,total})=><div key={type}><span>{type === 'wholesale' ? 'Wholesale' : 'Retail'} · {count} {count === 1 ? 'order' : 'orders'}</span><strong>{money(total)}</strong></div>)}</div></section><section className="surface"><div className="section-heading"><div><h2>Top-selling products</h2><p>By quantity in this reporting window</p></div><TrendingUp size={20}/></div>{!data.topProducts.length?<Empty icon={ShoppingBag} title="No completed sales yet">Completed sales will appear here.</Empty>:<TableRegion label="Top-selling products"><table className="responsive-table records-products"><thead><tr><th>Product</th><th>Variant</th><th className="right">Units sold</th><th className="right">Item sales{data.sales?.some(sale => Number(sale.tax) > 0) ? ' (before order tax)' : ''}</th></tr></thead><tbody>{data.topProducts.map((p,i)=><tr key={i}><td data-label="Product"><span className="rank">{String(i+1).padStart(2,'0')}</span><strong>{p.name}</strong></td><td data-label="Variant">{p.label||'Standard'}</td><td data-label="Units sold" className="right">{p.quantity}</td><td data-label="Item sales" className="right"><strong>{money(p.total)}</strong></td></tr>)}</tbody></table></TableRegion>}</section><p className="report-scope"><CircleHelp size={15}/>{data.scope} CSV export includes recorded POS payments in the selected reporting window, including those flagged for review.</p></>}</>;
+  const before=data?.previous; const kind=reportPeriods.find(item=>item.id===period);
+  const isCurrent=calendar&&range.next>today; const hasEarlier=calendar&&Boolean(firstDay)&&firstDay<range.from;
+  // Reaching the period that contains today goes back to following today.
+  const goTo=day=>{setDraft(null);setDate(periodRange(period,day).next>today?null:day);};
+  // While a year is being typed the field holds dates like 0202-12-01; keep
+  // showing them and only load a real one.
+  const pickDate=day=>{if(!validDay(day)||day>today){setDraft(day);return;}setDraft(null);setDate(day===today?null:day);};
+  async function exportCsv(){try{const response=await fetch(`/api/reports/export?${query}`,{credentials:'same-origin',headers:authHeaders()});if(!response.ok)throw new Error('Export failed. Please sign in again.');const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`mansu-pos-${config.mode}-sales${calendar?`-${range.from}-to-${range.to}`:''}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Sales export downloaded.');}catch(e){notify(e.message,'error');}}
+  return <><PageHeading eyebrow="Performance" title="Sales reports" description={config.mode==='live'?'Retail and Wholesale WooCommerce-linked POS orders only. Any legacy POS-only cash receipts have a separate report in In-store collection.':'A clear view of checkout activity recorded by this POS.'}><button className="button secondary" onClick={exportCsv}><Download size={16}/>Export CSV</button></PageHeading>
+  <div className="report-controls ds">
+    <div className="report-periods" role="group" aria-label="Report view">{[...reportPeriods,{id:'rolling',label:'Recent days'}].map(item=><button type="button" key={item.id} aria-pressed={period===item.id} onClick={()=>{setDraft(null);setPeriod(item.id);}}>{item.label}</button>)}</div>
+    {calendar?<>
+      <div className="report-stepper">
+        <button type="button" className="report-step" aria-label={`Previous ${kind.noun}`} disabled={!hasEarlier} onClick={()=>goTo(previousRange(period,range.from).from)}><ChevronLeft size={18} aria-hidden="true"/></button>
+        <strong aria-live="polite">{periodLabel(period,range)}</strong>
+        <button type="button" className="report-step" aria-label={`Next ${kind.noun}`} disabled={isCurrent} onClick={()=>goTo(range.next)}><ChevronRight size={18} aria-hidden="true"/></button>
+      </div>
+      {!isCurrent&&<button type="button" className="report-current" onClick={()=>{setDraft(null);setDate(null);}}>{kind.current}</button>}
+      <label className="report-date">Go to date<input type="date" value={draft??date??today} min={firstDay||undefined} max={today} onChange={e=>pickDate(e.target.value)} onBlur={()=>setDraft(null)}/></label>
+    </>:<label className="report-date">Show<select aria-label="Report period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>}
+    {calendar&&<p>{isCurrent?`${kind.current} so far, compared with the same point in the previous ${kind.noun} (${periodLabel(period,previousRange(period,range.from))}).`:`Compared with ${periodLabel(period,previousRange(period,range.from))}.`}</p>}
+  </div>
+  {error?<Notice tone="error">{error}</Notice>:!data?<Spinner label="Preparing your report…"/>:<>{data.reviewRequiredOrders > 0 && <Notice tone="warning">{data.reviewRequiredOrders} previously paid {data.reviewRequiredOrders === 1 ? 'receipt is' : 'receipts are'} included in these recorded totals but now need WooCommerce/payment review. The report does not resolve the discrepancy or prove any cash refund was paid out.</Notice>}<div className="stats-grid four"><Stat label="Net recorded sales" value={money(data.total)} detail={before?changeText(data.total,before.total,money):`${config.mode==='demo'?'Demo · ':''}After observed Woo refunds`} tone="featured"/><Stat label="Paid orders" value={data.orders} detail={before?changeText(data.orders,before.orders):'Completed payment records'}/><Stat label="Items sold" value={data.items} detail={before?changeText(data.items,before.items):'Across paid POS orders'}/><Stat label="Average sale" value={money(data.average)} detail={before?changeText(data.average,before.average,money):'Net sales per paid order'}/></div><div className="report-grid"><section className="surface chart-panel"><div className="section-heading"><div><h2>Sales overview</h2><p>{data.hourly?'Net sales by hour':'Daily net sales'} · GHS</p></div><Badge>{calendar?periodLabel(period,range):`Last ${data.days} days`}</Badge></div>{data.hourly?<HourlyChart hourly={data.hourly}/>:<SalesChart daily={data.daily} days={data.days} today={data.today}/>}</section><section className="surface payment-panel"><div className="section-heading"><div><h2>Payment mix</h2><p>How customers paid</p></div><Banknote size={20}/></div>{data.methods.map(m=><div className="payment-summary" key={m.method}><div><span className={`payment-type-icon ${m.method}`}><PaymentIcon method={m.method}/></span><div><strong>{methodLabel[m.method]}</strong><small>{m.count} {m.count===1?'sale':'sales'}</small></div><strong>{money(m.total)}</strong></div><div className="progress-track" aria-hidden="true"><span style={{width:`${positiveMethodTotal?Math.max(0,m.total)/positiveMethodTotal*100:0}%`}} className={m.method}/></div></div>)}<p className="field-hint">Bars show each method’s share of positive net sales. MoMo and Card are external payment records, not processed transactions.</p></section></div><section className="surface report-sale-types"><div className="section-heading"><div><h2>Retail & wholesale</h2><p>Net recorded after refunds · excludes unpaid orders</p></div><ReceiptText size={20}/></div><div className="connection-rows">{data.saleTypes.map(({type,count,total})=><div key={type}><span>{type === 'wholesale' ? 'Wholesale' : 'Retail'} · {count} {count === 1 ? 'order' : 'orders'}</span><strong>{money(total)}</strong></div>)}</div></section><section className="surface"><div className="section-heading"><div><h2>Top-selling products</h2><p>By quantity in this reporting window</p></div><TrendingUp size={20}/></div>{!data.topProducts.length?<Empty icon={ShoppingBag} title="No completed sales yet">Completed sales will appear here.</Empty>:<TableRegion label="Top-selling products"><table className="responsive-table records-products"><thead><tr><th>Product</th><th>Variant</th><th className="right">Units sold</th><th className="right">Item sales{data.sales?.some(sale => Number(sale.tax) > 0) ? ' (before order tax)' : ''}</th></tr></thead><tbody>{data.topProducts.map((p,i)=><tr key={i}><td data-label="Product"><span className="rank">{String(i+1).padStart(2,'0')}</span><strong>{p.name}</strong></td><td data-label="Variant">{p.label||'Standard'}</td><td data-label="Units sold" className="right">{p.quantity}</td><td data-label="Item sales" className="right"><strong>{money(p.total)}</strong></td></tr>)}</tbody></table></TableRegion>}</section><p className="report-scope"><CircleHelp size={15}/>{data.scope} CSV export includes recorded POS payments in the selected reporting window, including those flagged for review.</p></>}</>;
 }
 
 export function Staff({ config, user, notify }) {

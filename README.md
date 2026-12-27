@@ -34,7 +34,7 @@ Operate and update it with [docs/RETAIL-CASH-GO-LIVE-RUNBOOK.md](docs/RETAIL-CAS
 - Idempotent checkout preparation and interrupted-order reconciliation.
 - Printable 58 mm, 80 mm, and A4 receipts.
 - Inventory and missing/duplicate SKU visibility.
-- Daily/period sales reports, payment mix, top products, and scoped CSV export.
+- Daily, weekly (Monday to Sunday) and monthly sales reports with back/forward and a comparison with the previous period, plus rolling 7/30/90-day reports, payment mix, top products, and scoped CSV export.
 - Named owner/manager/cashier accounts with server-enforced permissions.
 - Forced temporary-password change, password policy, account lockout, idle session expiry, and audit log.
 - Shift open/close, opening float, cash in/out, expected drawer cash, counted cash, and variance.

@@ -237,6 +237,15 @@ try {
       if (!(await page.locator('.chart-values > div').first().innerText()).includes('-GH₵100.00')) throw new Error('Daily totals do not expose the signed amount.');
       const mixWidths = await page.locator('.payment-panel .progress-track span').evaluateAll(els => els.map(el => parseFloat(el.style.width)));
       if (mixWidths.join(',') !== '100,0,0') throw new Error(`Refunded payment mix rendered misleading bars: ${mixWidths}`);
+      for (const [name, bars] of [['Daily', 13], ['Monthly', 28], ['Weekly', 7]]) {
+        await page.getByRole('button', { name, exact: true }).click();
+        await page.locator('.bar-chart').waitFor();
+        const shown = await page.locator('.bar-chart .bar').count();
+        if (shown < bars) throw new Error(`${name} report shows ${shown} bars.`);
+        if (!(await page.locator('.report-stepper button').last().isDisabled())) throw new Error(`${name} report can step into the future.`);
+        await noPageOverflow(`${name} mobile report`);
+      }
+      await page.getByRole('button', { name: 'Recent days', exact: true }).click();
       await page.selectOption('[aria-label="Report period"]', '90');
       await page.locator('.bar-chart.dense').waitFor();
       if (await page.locator('.bar-chart .bar').count() !== 90) throw new Error('90-day report is missing daily bars.');

@@ -44,6 +44,7 @@ import { refundResolutionDossier, draftRefundResolution, ownerReviewRefundResolu
 import { financeReviewWritesAllowed, financeReviewHistory, createFinanceReviewRequest, acknowledgeFinanceReview, reviewSteps } from './payment-review-workflow.js';
 import { DailyOperations } from './daily-operations.js';
 import { WeeklyOperations } from './weekly-operations.js';
+import { PERIODS, comparisonEnd, daysIn, isoDay, periodRange, previousRange, validDay } from './report-period.js';
 import { InventoryService, adjustSchema, countSchema, priceSchema, movementQuery } from './inventory.js';
 import { ProductService, productSchema, productUpdateSchema } from './products.js';
 import { WordPressMedia } from './wp-media.js';
@@ -1150,26 +1151,35 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
   app.post('/api/shifts/:id/cash', auth, requireTrading, async (req, res) => res.json({ shift: shifts.movement(req.user, req.params.id, cashMovementSchema.parse(req.body)) }));
 
   const recordedPaidStatuses = ['paid', 'partially_refunded', 'refunded', 'needs_reconciliation'];
-  const reportRows = (user, since) => {
+  const reportRows = (user, since, until = null) => {
     // paid_at is the prior POS payment evidence. A later Woo discrepancy must
     // flag that receipt for review, not silently remove its recorded cash or
     // historical report row. An unconfirmed payment attempt has no paid_at.
-    const sql = `SELECT * FROM sales WHERE status IN (${recordedPaidStatuses.map(() => '?').join(',')}) AND paid_at IS NOT NULL AND paid_at>=? ${user.role === 'cashier' ? 'AND cashier_id=?' : ''} ORDER BY paid_at ASC, id ASC`;
-    const params = [...recordedPaidStatuses, since.toISOString(), ...(user.role === 'cashier' ? [user.id] : [])];
+    const sql = `SELECT * FROM sales WHERE status IN (${recordedPaidStatuses.map(() => '?').join(',')}) AND paid_at IS NOT NULL AND paid_at>=? ${until ? 'AND paid_at<?' : ''} ${user.role === 'cashier' ? 'AND cashier_id=?' : ''} ORDER BY paid_at ASC, id ASC`;
+    const params = [...recordedPaidStatuses, since.toISOString(), ...(until ? [until.toISOString()] : []), ...(user.role === 'cashier' ? [user.id] : [])];
     return db.prepare(sql).all(...params).map(saleView);
   };
-  app.get('/api/reports', auth, role('owner', 'manager'), (req, res) => {
-    const days = z.coerce.number().int().min(1).max(90).parse(req.query.days || 7);
-    const since = new Date(); since.setUTCHours(0,0,0,0); since.setUTCDate(since.getUTCDate() - days + 1);
-    const rows = reportRows(req.user, since);
-    const net = sale => sale.total - (sale.refunded || 0);
-    const total = rows.reduce((sum, sale) => sum + net(sale), 0);
-    const gross = rows.reduce((sum, sale) => sum + sale.total, 0);
-    const refunded = rows.reduce((sum, sale) => sum + (sale.refunded || 0), 0);
+  // Either a rolling window (?days=7, ending today) or a calendar period
+  // (?period=week&date=2026-12-21, any day inside it; default today).
+  const reportWindow = query => {
+    if (query.period === undefined) {
+      const days = z.coerce.number().int().min(1).max(90).parse(query.days || 7);
+      const since = new Date(); since.setUTCHours(0,0,0,0); since.setUTCDate(since.getUTCDate() - days + 1);
+      return { since, until: null, dates: Array.from({ length: days }, (_, i) => isoDay(since.getTime() + i * 86400000)) };
+    }
+    const period = z.enum(PERIODS).parse(query.period);
+    const at = Date.now();
+    const today = isoDay(at);
+    const date = query.date === undefined ? today : query.date;
+    if (!validDay(date)) throw new AppError('Enter a valid report date in YYYY-MM-DD format.', 400);
+    if (date > today) throw new AppError('A report date cannot be in the future.', 400);
+    const range = periodRange(period, date);
+    const midnight = day => new Date(`${day}T00:00:00.000Z`);
+    return { since: midnight(range.from), until: midnight(range.next), dates: daysIn(range), period, range, today, at };
+  };
+  const netSale = sale => sale.total - (sale.refunded || 0);
+  const soldLinesOf = rows => {
     const active = rows.filter(sale => sale.refunded < sale.total);
-    const methods = ['cash','momo','bank','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
-    const saleTypes = ['retail','wholesale'].map(type => { const matches = rows.filter(s => s.saleType === type); return { type, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
-    const daily = Array.from({ length: days }, (_, i) => { const date = new Date(since); date.setUTCDate(date.getUTCDate() + i); const key = date.toISOString().slice(0,10); const matches = rows.filter(s => s.paidAt?.startsWith(key)); return { date: key, total: matches.reduce((sum,s) => sum + net(s), 0), count: matches.length }; });
     // Units that came back on a POS return were refunded line by line, so
     // they are no longer sold. A refund made only in WooCommerce has no
     // line detail and is not attributed to a product.
@@ -1182,28 +1192,54 @@ export function createApp({ env = process.env, api: injectedApi, bridge: injecte
         GROUP BY r.sale_id, i.product_id, i.variation_id`).all(JSON.stringify(active.map(sale => sale.id)));
       for (const line of returnedLines) returned.set(`${line.saleId}:${line.productId}:${line.variationId}`, line);
     }
-    const soldLines = active.flatMap(sale => sale.items.map(item => {
+    return active.flatMap(sale => sale.items.map(item => {
       const back = returned.get(`${sale.id}:${item.productId}:${item.variationId || 0}`);
       return { ...item, quantity: Math.max(0, item.quantity - (back?.quantity || 0)), total: Math.max(0, item.total - (back?.refund || 0)) };
     })).filter(item => item.quantity > 0);
+  };
+  const reportTotals = (rows, soldLines) => {
+    const total = rows.reduce((sum, sale) => sum + netSale(sale), 0);
+    return { total, orders: rows.length, items: soldLines.reduce((sum, item) => sum + item.quantity, 0), average: rows.length ? Math.round(total / rows.length) : 0 };
+  };
+  app.get('/api/reports', auth, role('owner', 'manager'), (req, res) => {
+    const { since, until, dates, period, range, today, at } = reportWindow(req.query);
+    const rows = reportRows(req.user, since, until);
+    const net = netSale;
+    const soldLines = soldLinesOf(rows);
+    const gross = rows.reduce((sum, sale) => sum + sale.total, 0);
+    const refunded = rows.reduce((sum, sale) => sum + (sale.refunded || 0), 0);
+    const activeOrders = rows.filter(sale => sale.refunded < sale.total).length;
+    const methods = ['cash','momo','bank','card'].map(method => { const matches = rows.filter(s => s.paymentMethod === method); return { method, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
+    const saleTypes = ['retail','wholesale'].map(type => { const matches = rows.filter(s => s.saleType === type); return { type, count: matches.length, total: matches.reduce((sum,s) => sum + net(s), 0) }; });
+    const bucket = matches => ({ total: matches.reduce((sum,s) => sum + net(s), 0), count: matches.length });
+    const daily = dates.map(date => ({ date, ...bucket(rows.filter(s => s.paidAt?.startsWith(date))) }));
     const products = new Map();
     for (const item of soldLines) { const key = `${item.productId}:${item.variationId}`; const p = products.get(key) || { name: item.name, label: item.label, quantity: 0, total: 0 }; p.quantity += item.quantity; p.total += item.total; products.set(key,p); }
-    res.json({ days, since: since.toISOString(), total, gross, refunded, orders: rows.length, activeOrders: active.length, refundedOrders: rows.length - active.length,
+    let calendar = {};
+    if (period) {
+      const before = previousRange(period, range.from);
+      const end = comparisonEnd(range, before, at);
+      const previousRows = reportRows(req.user, new Date(`${before.from}T00:00:00.000Z`), new Date(end));
+      const first = db.prepare(`SELECT MIN(paid_at) AS at FROM sales WHERE status IN (${recordedPaidStatuses.map(() => '?').join(',')}) AND paid_at IS NOT NULL`).get(...recordedPaidStatuses).at;
+      calendar = { period, from: range.from, to: range.to, today, inProgress: at < until.getTime(), firstSaleDay: first ? first.slice(0, 10) : null,
+        previous: { from: before.from, to: before.to, ...reportTotals(previousRows, soldLinesOf(previousRows)) },
+        ...(period === 'day' ? { hourly: Array.from({ length: 24 }, (_, hour) => ({ hour, ...bucket(rows.filter(s => Number(s.paidAt.slice(11, 13)) === hour)) })) } : {}) };
+    }
+    res.json({ days: dates.length, since: since.toISOString(), ...reportTotals(rows, soldLines), gross, refunded, activeOrders, refundedOrders: rows.length - activeOrders,
       reviewRequiredOrders: rows.filter(s => s.status === 'needs_reconciliation').length,
-      items: soldLines.reduce((sum,i) => sum + i.quantity,0), average: rows.length ? Math.round(total / rows.length) : 0, methods, saleTypes, daily, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
+      methods, saleTypes, daily, ...calendar, topProducts: [...products.values()].sort((a,b) => b.quantity - a.quantity).slice(0,8), sales: rows,
       scope: 'Recorded POS payments, including previously paid receipts under review. Woo refunds are observations, not proof of cash payouts. Excludes legacy POS-only In-store cash receipts and online website orders.' });
   });
   app.get('/api/reports/export', auth, role('owner', 'manager'), (req, res) => {
-    const days = z.coerce.number().int().min(1).max(90).parse(req.query.days || 7);
-    const since = new Date(); since.setUTCHours(0,0,0,0); since.setUTCDate(since.getUTCDate() - days + 1);
-    const rows = reportRows(req.user, since);
+    const { since, until, range } = reportWindow(req.query);
+    const rows = reportRows(req.user, since, until);
     // eslint-disable-next-line no-control-regex -- CSV formula hardening intentionally strips control characters.
     const cell = value => { let text = String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''); if (/^[\s]*[=+@\-\t\r]/.test(text)) text = `'${text}`; return `"${text.replaceAll('"','""')}"`; };
     const csv = [['Receipt','WooCommerce order','Paid at (UTC)','Cashier','Shift','Payment method','External reference','Status','Gross GHS','Refunded GHS','Net GHS','Mode','Sale type','Buyer name','Wholesale approved by','Agreed wholesale total GHS','Buyer phone'],
       ...rows.map(s => [s.number,s.wooOrderId || '',s.paidAt,s.cashierName,s.shiftId || '',s.paymentMethod,s.paymentReference,s.status,(s.total/100).toFixed(2),((s.refunded||0)/100).toFixed(2),((s.total-(s.refunded||0))/100).toFixed(2),config.mode,s.saleType,s.buyerName,s.wholesaleApprovedByName,s.agreedTotal != null ? (s.agreedTotal/100).toFixed(2) : '',s.buyerPhone])]
       .map(row => row.map(cell).join(',')).join('\r\n');
     audit(db, req.user.id, 'reports.export', `${rows.length} rows`);
-    res.type('text/csv').attachment(`mansu-pos-${config.mode}-${now().slice(0,10)}.csv`).send(csv);
+    res.type('text/csv').attachment(`mansu-pos-${config.mode}-${range ? `${range.from}-to-${range.to}` : now().slice(0,10)}.csv`).send(csv);
   });
 
   // Staff checklists are LOCAL self-reports, not WooCommerce writes.
