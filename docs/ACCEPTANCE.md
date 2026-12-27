@@ -111,6 +111,7 @@ Observed hardware profile: [HARDWARE.md](HARDWARE.md). Identification from photo
 
 - [ ] Daily totals, payment mix, top products, and selected-period CSV export demonstrated.
 - [ ] Paid retail and wholesale totals/counts are distinguishable; CSV shows a supplied wholesale buyer name (empty for unnamed sales), the approver and agreed final total without exposing spreadsheet formulas. Unpaid or under-review wholesale quotes are excluded from paid reports but visible in Sales history.
+- [ ] Daily, Weekly and Monthly report views step back and forward, and the running period is compared with the same point in the previous one.
 - [ ] Refund reconciliation updates net totals.
 - [ ] Reports clearly distinguish POS records from all online-store sales.
 - [ ] Named cashier account cannot access staff, connection settings, or other cashiers’ sales.

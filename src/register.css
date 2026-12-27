@@ -348,6 +348,11 @@ html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) {
 html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button { flex-direction: column; justify-content: center; gap: var(--space-1); min-height: var(--control-xl); padding: var(--space-1) var(--space-2); }
 html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button strong { white-space: nowrap; }
 html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) .option-check { display: none; }
+/* With payment on delivery there are five: columns follow their labels and
+   the long one wraps, so the confirmation stays in view on an 800px screen. */
+html body .modal.ds.checkout-modal .payment-options:has(> button.pay-later) { grid-template-columns: repeat(5, auto); }
+html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button.pay-later strong { max-width: 11ch; white-space: normal; text-align: center; }
+html body .modal.ds.checkout-modal .delivery-fields { display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); }
 html body .modal.ds.checkout-modal .field-optional { font-weight: 400; color: var(--muted); }
 html body .modal.ds.checkout-modal .payment-options button { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--space-2); min-height: var(--control-lg); padding: 0 var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-2); box-shadow: none; transform: none; animation: none; transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
 html body .modal.ds.checkout-modal .payment-options button:hover:not(:disabled) { background: var(--surface-sunken); transform: none; }
@@ -430,6 +435,9 @@ html body .modal.ds.receipt-dialog .field-hint.center { display: flex; align-ite
 @media (max-width: 640px) {
   html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button { flex-direction: row; gap: var(--space-2); min-height: var(--control-lg); }
+  html body .modal.ds.checkout-modal .payment-options:has(> button.pay-later) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button.pay-later { grid-column: 1 / -1; }
+  html body .modal.ds.checkout-modal .payment-options:has(> button:nth-child(4)) button.pay-later strong { max-width: none; }
   html .app-shell .main-content.register-main { padding-top: var(--space-4); padding-inline: var(--space-4); }
   html .app-shell .register-page.ds .catalog-search-row { flex-wrap: wrap; }
   html .app-shell .register-page.ds .catalog-search-row .search-field { flex: 1 1 100%; order: -1; }

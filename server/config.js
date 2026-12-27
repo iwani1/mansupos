@@ -303,6 +303,12 @@ export function shouldRunReconcileTimer(config) {
     (config.mode !== 'live' || config.writesEnabled);
 }
 
+// Goods can go out unpaid only where this POS itself records payments. The
+// reservation bridge and a quarantined ledger have no unpaid-delivery state.
+export function payOnDeliveryAllowed(config) {
+  return !config.onlineBridgeEnabled && !config.onlineBridgeQuarantined && !config.onlineBridgeLocalTest && !config.liveReadOnly;
+}
+
 export function publicConfig(config) {
   return {
     mode: config.mode, storeUrl: config.storeUrl, configured: config.configured,
@@ -320,7 +326,7 @@ export function publicConfig(config) {
     currency: config.currency,
     lowStockThreshold: config.lowStockThreshold, receiptFooter: config.receiptFooter,
     receiptWidth: config.receiptWidth, orderStatus: config.orderStatus,
-    paymentMethods: config.paymentMethods, requireShift: config.requireShift, version: APP_VERSION,
+    paymentMethods: config.paymentMethods, payOnDelivery: payOnDeliveryAllowed(config), requireShift: config.requireShift, version: APP_VERSION,
     businessName: config.businessName, businessAddress: config.businessAddress,
     businessPhone: config.businessPhone, businessTaxId: config.businessTaxId,
     businessEmail: config.businessEmail,

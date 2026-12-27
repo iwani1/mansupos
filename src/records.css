@@ -259,3 +259,33 @@ html body .modal.ds .button.danger-outline:hover:not(:disabled) { background: va
   html .app-shell .records-page.ds .records-inventory .cell-wholesale .text-button { min-height: 44px; margin: 0 0 0 auto; }
   html body .modal.ds.price-modal .price-facts { grid-template-columns: 1fr; }
 }
+
+/* Sales reports: period controls (Daily, Weekly, Monthly, Recent days). */
+html .app-shell .report-controls.ds { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
+html .app-shell .report-controls.ds button, html .app-shell .report-controls.ds input, html .app-shell .report-controls.ds select { height: 44px; min-height: 44px; margin: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); background-color: var(--surface); box-shadow: none; font: 600 14px/1.2 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
+html .app-shell .report-controls.ds button { padding: 0 var(--space-4); cursor: pointer; }
+html .app-shell .report-controls.ds button:hover:not([aria-disabled="true"]) { background: var(--surface-sunken); }
+html .app-shell .report-controls.ds button[aria-disabled="true"] { border-color: var(--line); color: var(--line-control); cursor: default; }
+html .app-shell .report-controls.ds :focus-visible { position: relative; outline: 2px solid var(--focus); outline-offset: 2px; }
+html .app-shell .report-periods { display: inline-flex; }
+html .app-shell .report-controls.ds .report-periods button { border-radius: 0; }
+html .app-shell .report-controls.ds .report-periods button + button { border-left: 0; }
+html .app-shell .report-controls.ds .report-periods button:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+html .app-shell .report-controls.ds .report-periods button:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+html .app-shell .report-controls.ds .report-periods button[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-ink); }
+html .app-shell .report-stepper { display: inline-flex; align-items: center; gap: var(--space-2); }
+html .app-shell .report-stepper strong { min-width: 168px; text-align: center; font: 600 14px/1.4 var(--font-sans); color: var(--ink); }
+html .app-shell .report-controls.ds .report-step { display: grid; place-items: center; width: 44px; padding: 0; }
+html .app-shell .report-date { order: 1; display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 0 0 auto; font: 600 13px/1.4 var(--font-sans); color: var(--ink-2); }
+html .app-shell .report-controls.ds .report-date input { width: 152px; padding: 0 var(--space-3); }
+html .app-shell .report-controls.ds .report-date select { padding: 0 var(--space-8) 0 var(--space-3); }
+html .app-shell .report-controls.ds p { flex: 1 1 calc(100% - 280px); margin: 0; font: 400 13px/1.5 var(--font-sans); color: var(--ink-2); }
+@media (max-width: 640px) {
+  html .app-shell .report-periods, html .app-shell .report-stepper, html .app-shell .report-date { width: 100%; }
+  html .app-shell .report-controls.ds .report-periods button { flex: 1 1 auto; padding: 0 var(--space-1); font-size: 13px; }
+  html .app-shell .report-controls.ds p { flex-basis: 100%; }
+  html .app-shell .report-stepper strong { flex: 1; min-width: 0; }
+  html .app-shell .report-date { justify-content: space-between; }
+  html .app-shell .report-controls.ds .report-current { width: 100%; }
+  html .app-shell .report-controls.ds .report-date input, html .app-shell .report-controls.ds .report-date select { font-size: 16px; }
+}

@@ -4,6 +4,8 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY index.html vite.config.js ./
 COPY src ./src
+# The Reports page shares its calendar rules with the server.
+COPY server/report-period.js ./server/report-period.js
 COPY public ./public
 RUN npm run build && npm prune --omit=dev
 
