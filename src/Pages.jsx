@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search, Download, ChevronLeft, ChevronRight, RefreshCw, ReceiptText, ShoppingBag, Banknote, TrendingUp, Package, CheckCircle2, PlugZap, ShieldCheck, ExternalLink, Users, Plus, LockKeyhole, Link2, Database, CircleHelp, ScanLine, Printer, Wifi, XCircle, RotateCcw, AlertTriangle, LoaderCircle } from 'lucide-react';
 import { api, money, dateTime, methodLabel, authHeaders } from './api.js';
 import { formatPhone } from './phone.js';
@@ -390,12 +390,14 @@ function changeText(value, before, format = String) {
   const direction = value > before ? 'Up' : 'Down';
   // A percentage of nothing, or of a net refund, means nothing.
   if (before <= 0) return `${direction} ${format(Math.abs(value - before))} · ${was}`;
-  const percent = Math.round(Math.abs(value - before) / before * 100);
+  let percent = Math.round(Math.abs(value - before) / before * 100);
+  // "Down 100%" is kept for a fall to nothing.
+  if (value > 0 && value < before) percent = Math.min(percent, 99);
   return `${direction} ${percent ? `${percent}%` : 'less than 1%'} · ${was}`;
 }
 
 export function Reports({ config, notify, refreshKey }) {
-  // `date` is any day in the period shown; null follows today.
+  // `date` is any day in the period shown; null asks the server for today.
   const [period,setPeriod]=useState('week'); const [date,setDate]=useState(null); const [draft,setDraft]=useState(null); const [days,setDays]=useState(7);
   const [loaded,setLoaded]=useState(null); const [error,setError]=useState(''); const [firstDay,setFirstDay]=useState(null);
   // The server's business day wins over this device's clock.
@@ -408,22 +410,26 @@ export function Reports({ config, notify, refreshKey }) {
   const positiveMethodTotal=data?.methods.reduce((sum,method)=>sum+Math.max(0,method.total),0)||0;
   const before=data?.previous; const kind=reportPeriods.find(item=>item.id===period);
   const isCurrent=calendar&&range.next>today; const hasEarlier=calendar&&Boolean(firstDay)&&firstDay<range.from;
-  // Reaching the period that contains today goes back to following today.
-  const goTo=day=>{setDraft(null);setDate(periodRange(period,day).next>today?null:day);};
+  const heading=useRef(null);
+  // Always ask for the day by name: past midnight the server's "today" is no
+  // longer the day this page was showing.
+  const goTo=day=>{setDraft(null);setDate(periodRange(period,day).next>today?today:day);};
+  // This button disappears once pressed, so hand its focus to the dates.
+  const goToCurrent=()=>{setDraft(null);setDate(null);heading.current?.focus();};
   // While a year is being typed the field holds dates like 0202-12-01; keep
   // showing them and only load a real one.
-  const pickDate=day=>{if(!validDay(day)||day>today){setDraft(day);return;}setDraft(null);setDate(day===today?null:day);};
-  async function exportCsv(){try{const response=await fetch(`/api/reports/export?${query}`,{credentials:'same-origin',headers:authHeaders()});if(!response.ok)throw new Error('Export failed. Please sign in again.');const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`mansu-pos-${config.mode}-sales${calendar?`-${range.from}-to-${range.to}`:''}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Sales export downloaded.');}catch(e){notify(e.message,'error');}}
+  const pickDate=day=>{if(!validDay(day)||day>today){setDraft(day);return;}setDraft(null);setDate(day);};
+  async function exportCsv(){try{const response=await fetch(`/api/reports/export?${calendar?`period=${period}&date=${date||today}`:query}`,{credentials:'same-origin',headers:authHeaders()});if(!response.ok)throw new Error('Export failed. Please sign in again.');const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`mansu-pos-${config.mode}-sales${calendar?`-${range.from}-to-${range.to}`:''}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('Sales export downloaded.');}catch(e){notify(e.message,'error');}}
   return <><PageHeading eyebrow="Performance" title="Sales reports" description={config.mode==='live'?'Retail and Wholesale WooCommerce-linked POS orders only. Any legacy POS-only cash receipts have a separate report in In-store collection.':'A clear view of checkout activity recorded by this POS.'}><button className="button secondary" onClick={exportCsv}><Download size={16}/>Export CSV</button></PageHeading>
   <div className="report-controls ds">
     <div className="report-periods" role="group" aria-label="Report view">{[...reportPeriods,{id:'rolling',label:'Recent days'}].map(item=><button type="button" key={item.id} aria-pressed={period===item.id} onClick={()=>{setDraft(null);setPeriod(item.id);}}>{item.label}</button>)}</div>
     {calendar?<>
       <div className="report-stepper">
-        <button type="button" className="report-step" aria-label={`Previous ${kind.noun}`} disabled={!hasEarlier} onClick={()=>goTo(previousRange(period,range.from).from)}><ChevronLeft size={18} aria-hidden="true"/></button>
-        <strong aria-live="polite">{periodLabel(period,range)}</strong>
-        <button type="button" className="report-step" aria-label={`Next ${kind.noun}`} disabled={isCurrent} onClick={()=>goTo(range.next)}><ChevronRight size={18} aria-hidden="true"/></button>
+        <button type="button" className="report-step" aria-label={`Previous ${kind.noun}`} aria-disabled={!hasEarlier} onClick={()=>hasEarlier&&goTo(previousRange(period,range.from).from)}><ChevronLeft size={18} aria-hidden="true"/></button>
+        <strong ref={heading} tabIndex={-1} aria-live="polite">{periodLabel(period,range)}</strong>
+        <button type="button" className="report-step" aria-label={`Next ${kind.noun}`} aria-disabled={isCurrent} onClick={()=>!isCurrent&&goTo(range.next)}><ChevronRight size={18} aria-hidden="true"/></button>
       </div>
-      {!isCurrent&&<button type="button" className="report-current" onClick={()=>{setDraft(null);setDate(null);}}>{kind.current}</button>}
+      {!isCurrent&&<button type="button" className="report-current" onClick={goToCurrent}>{kind.current}</button>}
       <label className="report-date">Go to date<input type="date" value={draft??date??today} min={firstDay||undefined} max={today} onChange={e=>pickDate(e.target.value)} onBlur={()=>setDraft(null)}/></label>
     </>:<label className="report-date">Show<select aria-label="Report period" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option></select></label>}
     {calendar&&<p>{isCurrent?`${kind.current} so far, compared with the same point in the previous ${kind.noun} (${periodLabel(period,previousRange(period,range.from))}).`:`Compared with ${periodLabel(period,previousRange(period,range.from))}.`}</p>}

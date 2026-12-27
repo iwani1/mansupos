@@ -264,8 +264,8 @@ html body .modal.ds .button.danger-outline:hover:not(:disabled) { background: va
 html .app-shell .report-controls.ds { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); }
 html .app-shell .report-controls.ds button, html .app-shell .report-controls.ds input, html .app-shell .report-controls.ds select { height: 44px; min-height: 44px; margin: 0; border: 1px solid var(--line-control); border-radius: var(--radius-md); background-color: var(--surface); box-shadow: none; font: 600 14px/1.2 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--ink); }
 html .app-shell .report-controls.ds button { padding: 0 var(--space-4); cursor: pointer; }
-html .app-shell .report-controls.ds button:hover:not(:disabled) { background: var(--surface-sunken); }
-html .app-shell .report-controls.ds button:disabled { border-color: var(--line); color: var(--line-control); cursor: default; }
+html .app-shell .report-controls.ds button:hover:not([aria-disabled="true"]) { background: var(--surface-sunken); }
+html .app-shell .report-controls.ds button[aria-disabled="true"] { border-color: var(--line); color: var(--line-control); cursor: default; }
 html .app-shell .report-controls.ds :focus-visible { position: relative; outline: 2px solid var(--focus); outline-offset: 2px; }
 html .app-shell .report-periods { display: inline-flex; }
 html .app-shell .report-controls.ds .report-periods button { border-radius: 0; }

@@ -72,7 +72,7 @@ test('reports by calendar period count only that period and compare with the one
   assert.equal(report.from, week.from);
   assert.equal(report.to, week.to);
   assert.equal(report.inProgress, false);
-  assert.equal(report.firstSaleDay, sales.length && (db.prepare('SELECT MIN(paid_at) AS at FROM sales').get().at.slice(0, 10)));
+  assert.equal(report.firstSaleDay, db.prepare('SELECT MIN(paid_at) AS at FROM sales').get().at.slice(0, 10));
   assert.deepEqual(report.daily.map(day => day.count), [1, 0, 0, 0, 0, 0, 1]);
   assert.deepEqual(report.previous, { from: addDays(week.from, -7), to: addDays(week.from, -1), total: price, orders: 1, items: 1, average: price });
 
